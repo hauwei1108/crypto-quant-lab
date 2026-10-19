@@ -1,6 +1,6 @@
-# TEMPLATE — NOT ACTIVE. Lives outside .github/workflows on purpose.
-# Activate only after deploy/README.md "Activation checklist" is complete:
-#   git mv deploy/workflow-templates/research-on-ec2.yml .github/workflows/
+# Manual only (workflow_dispatch on main, environment "aws-research" with a
+# required reviewer). Until deploy/README.md "啟用檢查清單" is done the
+# preflight step fails fast with a list of what is missing; nothing reaches AWS.
 #
 # Runs a fixed research action on the EC2 via SSM (document CQL-Research),
 # then opens a PR with the run record. No free-form commands.
@@ -11,7 +11,7 @@ on:
     inputs:
       action:
         type: choice
-        options: [status, download, pipeline]
+        options: [status, sync, download, pipeline]
         default: status
       strategy:
         type: string
@@ -43,6 +43,7 @@ jobs:
       id-token: write
       contents: write
       pull-requests: write
+      actions: write # dispatch ci.yml on the run-record branch (PRs opened by GITHUB_TOKEN do not trigger CI)
     env:
       AWS_REGION: ap-east-2
       INSTANCE_ID: ${{ vars.CQL_INSTANCE_ID }}
@@ -54,6 +55,16 @@ jobs:
       IN_HYPOTHESIS: ${{ inputs.hypothesis }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Preflight (environment variables set?)
+        env:
+          ROLE_ARN: ${{ vars.CQL_AWS_ROLE_ARN }}
+        run: |
+          missing=0
+          [[ $ROLE_ARN =~ ^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_-]+$ ]] || { echo "::error::CQL_AWS_ROLE_ARN missing/invalid (environment aws-research)"; missing=1; }
+          [[ $INSTANCE_ID =~ ^i-[0-9a-f]{8,17}$ ]] || { echo "::error::CQL_INSTANCE_ID missing/invalid (environment aws-research)"; missing=1; }
+          [[ $BUCKET =~ ^[a-z0-9][a-z0-9.-]{2,62}$ ]] || { echo "::error::CQL_ARTIFACTS_BUCKET missing/invalid (environment aws-research)"; missing=1; }
+          [ "$missing" = 0 ] || { echo "See deploy/README.md section 4 (activation checklist). Result: NOT VERIFIED"; exit 1; }
 
       - name: Validate inputs
         run: |
@@ -68,6 +79,7 @@ jobs:
           role-to-assume: ${{ vars.CQL_AWS_ROLE_ARN }}
           aws-region: ap-east-2
           role-session-name: cql-${{ github.run_id }}
+          role-duration-seconds: 21600 # pipeline can run up to the SSM timeout (6 h); role MaxSessionDuration matches
 
       - name: Send SSM command (CQL-Research)
         id: send
@@ -86,10 +98,13 @@ jobs:
         env:
           CMD_ID: ${{ steps.send.outputs.command_id }}
         run: |
+          deadline=$(( $(date +%s) + 22200 )) # SSM timeout 21600 s + margin
           while :; do
             status=$(aws ssm get-command-invocation --command-id "$CMD_ID" \
               --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
-            case $status in Pending|InProgress|Delayed) sleep 30 ;; *) break ;; esac
+            case $status in Pending|InProgress|Delayed) ;; *) break ;; esac
+            [ "$(date +%s)" -lt "$deadline" ] || { echo "timed out waiting for SSM (last status: $status)"; exit 1; }
+            sleep 30
           done
           aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" \
             --query StandardOutputContent --output text | tee ssm-stdout.txt
@@ -116,6 +131,7 @@ jobs:
           git commit -m "research: record $RUN_ID"
           git push -u origin "research/$RUN_ID"
           verdict=$(python3 -c "import json;print(json.load(open('research/runs/$RUN_ID/run.json'))['verdict'])")
+          gh workflow run ci.yml --ref "research/$RUN_ID"
           gh pr create --base main --head "research/$RUN_ID" \
             --title "research: $RUN_ID ($verdict)" \
             --body "Run record produced on EC2 by workflow run ${{ github.run_id }}. Verdict: **$verdict**. Fill in FAILED_STRATEGIES.md analysis / MEMORY.md before merging."

@@ -1,7 +1,8 @@
 # 部署規格：GitHub Actions → AWS OIDC → SSM → EC2
 
-> **狀態：僅規格，尚未部署。** 本目錄的內容都還沒套用到 AWS。
-> 目前不存在任何相關的 AWS 資源、角色、SSM 文件或 S3 bucket。
+> **狀態：workflow 已放進 `.github/workflows/`，AWS 端尚未部署。**
+> `research-on-ec2` workflow 已在 repo 中，但 AWS 資源、角色、SSM 文件、S3 bucket 與 GitHub environment 都還沒建立；
+> 在完成第 4 節之前，手動觸發只會在 preflight 步驟失敗（不會呼叫 AWS）。
 > 下面所有 AWS 項目，在人類用自己的 AWS 權限實際執行之前，一律視為 **NOT VERIFIED**。
 
 ## 1. 目標環境（依提供資訊，未獨立查證）
@@ -43,7 +44,7 @@
 ```
 workflow_dispatch（只限 main 分支；GitHub Environment "aws-research"，需指定審核人）
   └─ OIDC token  sub = repo:hauwei1108/crypto-quant-lab:environment:aws-research
-      └─ sts:AssumeRoleWithWebIdentity → IAM 角色 cql-github-research（1 小時）
+      └─ sts:AssumeRoleWithWebIdentity → IAM 角色 cql-github-research（最長 6 小時，配合 SSM 的 6 小時上限）
           ├─ ssm:SendCommand   只能用文件 CQL-Research，只能對 instance i-0505322df6b72ab44
           ├─ ssm:GetCommandInvocation / List*（唯讀）
           ├─ s3:GetObject      artifacts bucket 的 runs/*、ssm-output/*
@@ -70,7 +71,7 @@ CQL-Research 文件（Command，schema 2.2）
 
 - `cloudformation/cql-research-access.yaml`：IAM 角色、SSM 文件、artifacts bucket，以及可選的 instance 附加權限。cfn-lint 檢查結果為 0 errors / 0 warnings（ap-east-2）。
 - `ec2/cql-ssm-entry.sh`：SSM 文件呼叫的入口腳本。
-- `workflow-templates/research-on-ec2.yml`：尚未啟用的 workflow，刻意放在 `.github/workflows` 之外。
+- `../.github/workflows/research-on-ec2.yml`：手動觸發的 workflow（只限 `main`、需 `aws-research` environment 審核）。動作：`status`、`sync`、`download`、`pipeline`。缺少 environment 變數時會在 preflight 直接失敗並列出缺項。
 
 ## 4. 啟用檢查清單（人工依序執行）
 
@@ -110,7 +111,10 @@ CQL-Research 文件（Command，schema 2.2）
    - 在這個 environment 設定變數：`CQL_AWS_ROLE_ARN`、`CQL_ARTIFACTS_BUCKET`、`CQL_INSTANCE_ID=i-0505322df6b72ab44`；
    - Settings → Actions：允許 GitHub Actions 建立 PR；
    - `main` 分支保護：要求透過 PR，且 CI（`safety`、`paper-guard`、`host-compat`、`test`）必須通過。
-6. 透過 PR 把 workflow 模板移到 `.github/workflows/`，第一次先跑 `action=status`。
+6. 第一次觸發：GitHub → Actions → `research-on-ec2` → Run workflow（branch 選 `main`），`action=status`，在 environment 審核畫面按 Approve。
+   成功後依序試 `sync` → `download` → `pipeline`（`no_hyperopt=true` 先跑 baseline）。
+   `pipeline` 完成後 workflow 會開一個 `research/<run_id>` PR，並自動觸發該分支的 CI（GITHUB_TOKEN 開的 PR 不會自動跑 CI，所以改用 `workflow_dispatch` 觸發）。
+   需要 Settings → Actions → General → Workflow permissions 勾選 *Allow GitHub Actions to create and approve pull requests*。
 
 **回滾：** 刪除 CloudFormation stack（S3 bucket 會保留），再刪除 `/opt/crypto-quant-lab`。這兩個動作都不會影響 `/opt/freqtrade` 或 AI Quant Lab。
 
