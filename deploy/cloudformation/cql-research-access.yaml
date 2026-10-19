@@ -12,6 +12,16 @@ Parameters:
   GitHubRepo:
     Type: String
     Default: crypto-quant-lab
+  GitHubOwnerId:
+    Type: String
+    Default: "56538181"
+    AllowedPattern: "^[0-9]+$"
+    Description: Numeric GitHub owner id (immutable OIDC sub format).
+  GitHubRepoId:
+    Type: String
+    Default: "1425305902"
+    AllowedPattern: "^[0-9]+$"
+    Description: Numeric GitHub repository id (immutable OIDC sub format).
   GitHubEnvironment:
     Type: String
     Default: aws-research
@@ -154,7 +164,11 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubOwner}/${GitHubRepo}:environment:${GitHubEnvironment}
+                # GitHub now issues "repo:<owner>@<owner_id>/<repo>@<repo_id>:..." subs;
+                # the legacy name-only form is kept so either format works.
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${GitHubOwner}/${GitHubRepo}:environment:${GitHubEnvironment}
+                  - !Sub repo:${GitHubOwner}@${GitHubOwnerId}/${GitHubRepo}@${GitHubRepoId}:environment:${GitHubEnvironment}
       Policies:
         - PolicyName: cql-research-least-privilege
           PolicyDocument:
