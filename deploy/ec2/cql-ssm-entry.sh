@@ -49,6 +49,13 @@ cd "$REPO"
 as_user git fetch --quiet origin main
 as_user git merge-base --is-ancestor "$SHA" origin/main \
   || { echo "commit $SHA is not on origin/main (unreviewed) - refused"; exit 65; }
+# The checkout must stay pristine (research output goes to $RESULTS). If a
+# manual run left edits in tracked files, stash them (recoverable with
+# `git stash list`) instead of failing the checkout.
+if ! as_user git diff --quiet || ! as_user git diff --cached --quiet; then
+  echo "stashing local edits in $REPO: $(as_user git diff --name-only HEAD | tr '\n' ' ')"
+  as_user git -c user.name=cql-ssm-entry -c user.email=cql-ssm-entry@localhost stash push --quiet -m "cql-ssm-entry auto-stash $(date -u +%Y%m%dT%H%M%SZ)"
+fi
 as_user git checkout --quiet --detach "$SHA"
 as_user python3 scripts/check_safety.py
 
