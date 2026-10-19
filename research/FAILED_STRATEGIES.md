@@ -32,7 +32,10 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Failed gates:
   - oos_min_trades: 24 not >= 30
   - oos_bootstrap_mean_trade_ci_lower: -0.012362834776051 not > 0.0
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: sample too small, not a disproven edge.** OOS 24 trades (12 per pair), so `oos_min_trades` fails by construction and the bootstrap CI of the mean trade is very wide ([−1.2%, +13.6%]). Point estimates are good: OOS +71.4% (PF 1.96, max DD 23.6%), stress fee only −3.9 pp (+67.5%), OOS/IS Sharpe 0.88, both pairs positive (BTC +45.7%, ETH +25.6%). Fees are no longer the problem (vs EmaTrendV1).
+  - IS +842% ≈ buy-and-hold +848% with PF 2.67 on 39 trades; OOS +71% < buy-and-hold +141%. It mostly rides big trends and sits out chop.
+  - **Decision: retry only with more independent samples, not by tuning.** Options: more pairs or a longer history (both change `splits.json`, need a human decision), or confirm on the holdout when proposing paper. Do not loosen `oos_min_trades`. Do not hyperopt V1 on IS just to raise trade count.
 
 ## 20261019-122817_TrendPullbackV1 — TrendPullbackV1 v1.0.0
 
@@ -44,7 +47,10 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - oos_profit_factor: 1.0931146435648804 not >= 1.1
   - oos_max_drawdown_account: 0.26400975177030483 not <= 0.25
   - oos_bootstrap_mean_trade_ci_lower: -0.018728718800494745 not > 0.0
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: no edge even in-sample.** IS +7.3% vs buy-and-hold +848%, PF 1.04, max DD 37%, 25 of 58 IS exits were the −10% stoploss. Dips inside a 25d/50d SMA uptrend on 4h kept falling often enough to cancel the rebounds.
+  - OOS PF 1.09, +6.3% (stress +2.3%) vs buy-and-hold +141%; BTC +8.6%, ETH −2.3%; bootstrap CI [−1.9%, +2.7%].
+  - **Decision: dead end** for RSI-pullback mean reversion on BTC/ETH 4h with this filter. Do not hyperopt RSI thresholds (IS edge is ~0, tuning would fit noise).
 
 ## 20261019-123036_TsMomentumV1 — TsMomentumV1 v1.0.0
 
@@ -54,4 +60,8 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Record: [runs/20261019-123036_TsMomentumV1/summary.md](runs/20261019-123036_TsMomentumV1/summary.md)
 - Failed gates:
   - oos_bootstrap_mean_trade_ci_lower: -0.003666048778793466 not > 0.0
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - **Closest to passing so far; fails only the bootstrap gate.** OOS 96 trades, +82.8% (PF 1.70, max DD 22.9%), stress fee +66.4% (PF 1.54), OOS/IS Sharpe 0.78, both pairs positive (BTC +42.9%, ETH +39.9%). Bootstrap 95% CI of the mean trade is [−0.37%, +4.46%]: lower bound just below 0.
+  - Win rate is low (OOS 24%, IS 37%) with a few large winners. A fat-tailed trade distribution makes the mean-trade CI wide; many small losers come from whipsaws when the 30-day return hovers around 0 (exit as soon as it turns negative, re-enter as soon as it turns positive).
+  - IS +1004% beat buy-and-hold (+848%); OOS +83% trailed it (+141%).
+  - **Decision: retry as V2 because** the whipsaw mechanism is visible in IS too (139 trades, 37% win). A V2 with hysteresis (e.g. exit only below a negative momentum threshold or after the regime SMA breaks) is a new hypothesis. Caveat: V2 is designed after seeing this OOS result, so its OOS run is no longer a clean test; a V2 PASS would need holdout confirmation before any paper promotion.

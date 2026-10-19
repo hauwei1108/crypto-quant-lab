@@ -8,6 +8,7 @@ Last updated: 2026-10-19
 
 - EC2 已下載 Binance BTC/USDT、ETH/USDT 1h 與 4h 真實行情（2019-11-01 起）。research-on-ec2 workflow 已能完整跑通（status / sync / download / pipeline → 自動開 run 紀錄 PR）。
 - 第一個真實資料結果：EmaTrendV1 預設參數 **FAIL**（`20261019-094754_EmaTrendV1`）。
+- 4h 第一輪（H4–H6）全部 FAIL，但 TsMomentumV1 只差 bootstrap gate，TurtleRegimeV1 只是樣本不足（見第 3 節）。
 - BollingerMeanReversionV1、DonchianBreakoutV1 仍只在合成資料上通過契約、lookahead 與 smoke backtest 測試。
 - Paper Trading：尚未指定策略（`paper/PAPER_LOCK.json` 為空）。
 
@@ -31,6 +32,11 @@ Last updated: 2026-10-19
 - EmaTrendV1 v1.0.0（EMA 12/48 交叉 + EMA200 過濾，1h）預設參數在 OOS 2023-07→2025-07 不成立：PF 1.045、0.2%/邊壓力手續費下 −17.1%、平均單筆 bootstrap CI 下界 < 0，OOS/IS Sharpe 比 0.20。交易頻率 0.36 筆/天下，手續費翻倍就吃掉全部優勢。`20261019-094754_EmaTrendV1`
 - 同一策略在 IS 2020-01→2023-07 也只有 +351%（大盤 +863%）、p-value 0.14：1h EMA 交叉在 BTC/ETH 上的 IS 優勢本身就不顯著。`20261019-094754_EmaTrendV1`
 
+- TurtleRegimeV1 v1.0.0（4h，20 天高點突破 + 50 天 EMA 過濾，10 天低點出場）預設參數 FAIL，但只因樣本太少：OOS 只有 24 筆，PF 1.96，獲利 +71.4%，壓力手續費下 +67.5%，bootstrap CI [−1.2%, +13.6%]。同期買入持有 +141%。`20261019-122649_TurtleRegimeV1`
+- TrendPullbackV1 v1.0.0（4h，上升趨勢中 RSI<35 買、>65 賣）IS 就沒有優勢：PF 1.04、+7.3%，同期買入持有 +848%。OOS PF 1.09。`20261019-122817_TrendPullbackV1`
+- TsMomentumV1 v1.0.0（4h，30 天報酬>0 且收盤>50 天 SMA 時持有）只差 bootstrap gate：OOS 96 筆，PF 1.70，獲利 +82.8%，壓力手續費下 +66.4%，max DD 22.9%，CI 下界 −0.37%。勝率 24%，靠少數大賺。同期買入持有 +141%。`20261019-123036_TsMomentumV1`
+- 改用 4h 後，三個策略的手續費都不再是主因：壓力費用只讓 OOS 報酬少 4 到 16 個百分點，EmaTrendV1 是 24 個百分點。`20261019-122649_TurtleRegimeV1`、`20261019-123036_TsMomentumV1`
+
 ## 4. 假說佇列
 
 | ID | 假說 | 策略 | 狀態 |
@@ -38,9 +44,9 @@ Last updated: 2026-10-19
 | H1 | BTC/ETH 1h 的 EMA 快慢線交叉 + EMA200 趨勢過濾，在 0.2%/邊成本下 OOS PF ≥ 1.1 | EmaTrendV1 | **否定**（`20261019-094754_EmaTrendV1`，預設參數 FAIL；不對 V1 跑 hyperopt） |
 | H2 | 1h 收盤跌破布林下軌且 RSI 超賣後回歸中軌，扣成本後期望值為正 | BollingerMeanReversionV1 | 待 EC2 執行 |
 | H3 | 1h 收盤突破前 N 根高點且量能放大，後續趨勢足以覆蓋成本 | DonchianBreakoutV1 | 待 EC2 執行 |
-| H4 | 4h 收盤突破前 20 天高點且價格在約 50 天 EMA 之上，以 10 天低點出場；交易少、單筆大，0.2%/邊成本下 OOS PF ≥ 1.1 | TurtleRegimeV1 | 待 EC2 執行 |
-| H5 | 4h 上升趨勢中（收盤 > 50 天 SMA 且 25 天 SMA > 50 天 SMA）RSI(14) < 35 的回檔，回升到 RSI 65 的機率足以覆蓋成本 | TrendPullbackV1 | 待 EC2 執行 |
-| H6 | 4h 時間序列動能：30 天報酬 > 0 且價格 > 50 天 SMA 時持有、動能轉負出場，在 0.2%/邊成本下 OOS PF ≥ 1.1 且回撤小於買入持有 | TsMomentumV1 | 待 EC2 執行 |
+| H4 | 4h 收盤突破前 20 天高點且價格在約 50 天 EMA 之上，以 10 天低點出場；交易少、單筆大，0.2%/邊成本下 OOS PF ≥ 1.1 | TurtleRegimeV1 | **FAIL：樣本不足**（`20261019-122649_TurtleRegimeV1`，24 筆；點估計佳，未否定） |
+| H5 | 4h 上升趨勢中（收盤 > 50 天 SMA 且 25 天 SMA > 50 天 SMA）RSI(14) < 35 的回檔，回升到 RSI 65 的機率足以覆蓋成本 | TrendPullbackV1 | **否定**（`20261019-122817_TrendPullbackV1`，IS 無優勢） |
+| H6 | 4h 時間序列動能：30 天報酬 > 0 且價格 > 50 天 SMA 時持有、動能轉負出場，在 0.2%/邊成本下 OOS PF ≥ 1.1 且回撤小於買入持有 | TsMomentumV1 | **FAIL：只差 bootstrap**（`20261019-123036_TsMomentumV1`，CI 下界 −0.37%）；值得做 V2（加遲滯） |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -53,6 +59,9 @@ Last updated: 2026-10-19
 - 2026-10-19：同一設定先跑過一次 `20261019-094123_EmaTrendV1`（結果相同、FAIL），因 EC2 缺 `etc/artifacts-bucket` 未上傳 S3，紀錄只留在 EC2 `/opt/crypto-quant-lab/results/runs/`，未匯入 repo。正式紀錄以 `20261019-094754_EmaTrendV1` 為準。
 
 - 2026-10-19：開放 4h 時間框架（資料已下載）。H4–H6 都是 4h、交易頻率目標比 EmaTrendV1 低 3 倍以上，回應 EmaTrendV1 被手續費吃掉的失敗原因。市場狀態過濾用同一時間框架的長均線（4h 300 根 ≈ 50 天），不用 informative pair（測試尚未涵蓋）。社群調查摘要見 `research/COMMUNITY_NOTES.md`。三個策略都是自行實作，未複製第三方程式碼。
+
+- 2026-10-19：H4–H6 第一輪結果出來後（見第 3 節），下一步以 TsMomentum V2（出場加遲滯，減少動能在 0 附近的反覆進出）為優先。這個改動是看過 OOS 結果後才設計的，所以 V2 的 OOS 已經不算乾淨的檢驗：若 V2 PASS，要提議升級 Paper 前必須用 holdout 確認。TurtleRegime 不調參，等更多樣本（加交易對或延長資料需人類決定）。TrendPullback 放棄。
+- 2026-10-19：這三個 run 的 run.json 都標 `dirty working tree`。EC2 checkout 在 self-update 時已把舊的本機修改 stash，追蹤中的檔案應該是乾淨的，推測是有未追蹤檔案；策略檔 sha256 都有記錄，結果可重現。原因待查。
 
 ## 6. Holdout 使用紀錄
 
