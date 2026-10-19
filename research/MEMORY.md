@@ -9,7 +9,7 @@ Last updated: 2026-10-19
 - EC2 已下載 Binance BTC/USDT、ETH/USDT 1h 與 4h 真實行情（2019-11-01 起）。research-on-ec2 workflow 已能完整跑通（status / sync / download / pipeline → 自動開 run 紀錄 PR）。
 - 第一個真實資料結果：EmaTrendV1 預設參數 **FAIL**（`20261019-094754_EmaTrendV1`）。
 - 4h 第一輪（H4–H6）全部 FAIL，但 TsMomentumV1 只差 bootstrap gate，TurtleRegimeV1 只是樣本不足（見第 3 節）。
-- 擴大到 6 個交易對後，TsMomentumV2 與 TurtleRegimeV1 交易數都夠了，但都只差 bootstrap gate，OOS 報酬也都低於買入持有。4h 多頭趨勢這條路暫停。
+- 擴大到 6 個交易對後，TsMomentumV2、TurtleRegimeV1、CsMomentumV1（強弱輪動）交易數都夠，但都只差 bootstrap gate，OOS 報酬都低於買入持有。下一步跑尚未測過的 1h 均值回歸（H2）與突破（H3）。
 - BollingerMeanReversionV1、DonchianBreakoutV1 仍只在合成資料上通過契約、lookahead 與 smoke backtest 測試。
 - Paper Trading：尚未指定策略（`paper/PAPER_LOCK.json` 為空）。
 
@@ -41,6 +41,7 @@ Last updated: 2026-10-19
 - 6 個交易對（BTC、ETH、BNB、XRP、ADA、LTC，max_open_trades 6）的 OOS 等權買入持有為 +151.7%。TsMomentumV2 預設參數：111 筆，PF 1.62，+81.6%，壓力手續費下 +75.1%，max DD 24.9%，bootstrap 下界 −0.19%，FAIL。`20261019-132931_TsMomentumV2`
 - TurtleRegimeV1 預設參數（6 對）：71 筆，PF 2.16，+103.0%，壓力手續費下 +98.6%，max DD 21.6%，bootstrap 下界 −0.52%，FAIL。`20261019-134013_TurtleRegimeV1`
 - 4h 多頭趨勢策略的共同模式：PF 高、勝率約 1/3、靠少數大單，每筆報酬分佈太偏，交易數變 3 倍後 bootstrap 下界仍 < 0；OOS 報酬都低於買入持有，回撤較小。alt 與 BTC 高度相關，交易並不獨立。`20261019-132931_TsMomentumV2`、`20261019-134013_TurtleRegimeV1`
+- CsMomentumV1 預設參數（6 對輪動）：OOS 193 筆，PF 1.68，+60.9%，壓力手續費下 +51.2%，max DD 18.2%，OOS Sharpe 0.46（目前最高），bootstrap CI [−0.24%, +4.85%]，勝率 29%，FAIL。同期買入持有 +151.7%。`20261019-135640_CsMomentumV1`
 - 改用 4h 後，三個策略的手續費都不再是主因：壓力費用只讓 OOS 報酬少 4 到 16 個百分點，EmaTrendV1 是 24 個百分點。`20261019-122649_TurtleRegimeV1`、`20261019-123036_TsMomentumV1`
 
 ## 4. 假說佇列
@@ -54,7 +55,7 @@ Last updated: 2026-10-19
 | H5 | 4h 上升趨勢中（收盤 > 50 天 SMA 且 25 天 SMA > 50 天 SMA）RSI(14) < 35 的回檔，回升到 RSI 65 的機率足以覆蓋成本 | TrendPullbackV1 | **否定**（`20261019-122817_TrendPullbackV1`，IS 無優勢） |
 | H6 | 4h 時間序列動能：30 天報酬 > 0 且價格 > 50 天 SMA 時持有、動能轉負出場，在 0.2%/邊成本下 OOS PF ≥ 1.1 且回撤小於買入持有 | TsMomentumV1 | **FAIL：只差 bootstrap**（`20261019-123036_TsMomentumV1`，CI 下界 −0.37%）；值得做 V2（加遲滯） |
 | H7 | TsMomentum 加進出場遲滯（30 天報酬 > +3% 才進場、< −3% 才出場），減少 0 附近反覆進出，使 OOS 平均單筆 bootstrap CI 下界 > 0（0.2%/邊成本） | TsMomentumV2 | **否定**：2 對預設差 1 筆、hyperopt 差 bootstrap；6 對 111 筆仍差 bootstrap（`20261019-132931_TsMomentumV2`）。系列停止 |
-| H8 | 6 個交易對之間的相對強弱輪動（4h）：BTC 在約 50 天 SMA 之上時，只持有 30 天報酬排名前 2 的幣，排名掉出前 4 或動能轉負就出場；報酬來源是幣之間的強弱差而非大盤方向，OOS 平均單筆 bootstrap CI 下界 > 0（0.2%/邊成本） | CsMomentumV1 | 待 EC2 執行；OOS 期間已被前面的趨勢策略看過，PASS 需 holdout 確認 |
+| H8 | 6 個交易對之間的相對強弱輪動（4h）：BTC 在約 50 天 SMA 之上時，只持有 30 天報酬排名前 2 的幣，排名掉出前 4 或動能轉負就出場；報酬來源是幣之間的強弱差而非大盤方向，OOS 平均單筆 bootstrap CI 下界 > 0（0.2%/邊成本） | CsMomentumV1 | **FAIL**：193 筆，只差 bootstrap（`20261019-135640_CsMomentumV1`，下界 −0.24%）；不調參 |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
