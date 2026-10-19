@@ -1,0 +1,82 @@
+"""Cross-sectional strategies read peer pairs through the DataProvider.
+
+The generic contract tests run without a DataProvider; these tests give the
+strategy a fake one so the ranking and BTC-regime merge are exercised, and
+check that removing future candles from *every* pair leaves past rows as is.
+Synthetic data only; nothing here is research evidence.
+"""
+
+import numpy as np
+import pytest
+from conftest import load_strategy
+from make_synthetic_data import make_ohlcv
+
+PEERS = {"BTC/USDT": 1, "ETH/USDT": 2, "BNB/USDT": 3}
+NAME = "CsMomentumV1"
+
+
+class FakeDataProvider:
+    def __init__(self, frames, until=None):
+        self.frames, self.until = frames, until
+
+    def current_whitelist(self):
+        return list(self.frames)
+
+    def get_pair_dataframe(self, pair, timeframe=None, candle_type=""):
+        df = self.frames[pair]
+        return df if self.until is None else df[df["date"] <= self.until].copy()
+
+
+@pytest.fixture(scope="module")
+def frames():
+    return {pair: make_ohlcv("2024-01-01", 1500, "4h", 100.0, seed=seed) for pair, seed in PEERS.items()}
+
+
+def _analyze(strategy, df, pair):
+    meta = {"pair": pair}
+    df = strategy.advise_indicators(df.copy(), meta)
+    df = strategy.advise_entry(df, meta)
+    df = strategy.advise_exit(df, meta)
+    df[["enter_long", "exit_long"]] = df[["enter_long", "exit_long"]].fillna(0).astype(int)
+    return df
+
+
+def test_rank_uses_peers(frames):
+    s = load_strategy(NAME)
+    s.dp = FakeDataProvider(frames)
+    df = _analyze(s, frames["ETH/USDT"], "ETH/USDT")
+    w = s.mom_window.value
+    valid = df[f"mom_{w}"].notna()
+    assert set(df.loc[valid, f"rank_{w}"].unique()) == {1, 2, 3}
+    # Rank must match a direct recomputation on the same candle.
+    moms = {p: f["close"] / f["close"].shift(w) - 1 for p, f in frames.items()}
+    expected = 1 + sum((moms[p] > moms["ETH/USDT"]).astype(int) for p in frames if p != "ETH/USDT")
+    assert (df.loc[valid, f"rank_{w}"] == expected[valid]).all()
+    assert df["enter_long"].sum() > 0 and df["exit_long"].sum() > 0
+
+
+def test_regime_comes_from_btc(frames):
+    s = load_strategy(NAME)
+    s.dp = FakeDataProvider(frames)
+    df = _analyze(s, frames["ETH/USDT"], "ETH/USDT")
+    btc = frames["BTC/USDT"]
+    btc_up = (btc["close"] > btc["close"].rolling(s.regime_period).mean()).astype(int)
+    assert (df["regime_up"].to_numpy() == btc_up.to_numpy()).all()
+
+
+def test_no_lookahead_across_pairs(frames):
+    s = load_strategy(NAME)
+    pair = "BNB/USDT"
+    s.dp = FakeDataProvider(frames)
+    full = _analyze(s, frames[pair], pair)
+    numeric = list(full.select_dtypes(include="number").columns)
+    signal_rows = full.index[(full["enter_long"] == 1) | (full["exit_long"] == 1)]
+    rows = sorted(set(signal_rows[signal_rows >= s.startup_candle_count][:30]) | {600, 900, 1200})
+    for i in rows:
+        cut = frames[pair]["date"].iloc[i]
+        s.dp = FakeDataProvider(frames, until=cut)
+        part = _analyze(s, frames[pair].iloc[: i + 1].copy(), pair)
+        expected = full.loc[i, numeric].astype(float).to_numpy()
+        actual = part.iloc[-1][numeric].astype(float).to_numpy()
+        bad = [c for c, e, a in zip(numeric, expected, actual) if not np.isclose(e, a, equal_nan=True)]
+        assert not bad, f"lookahead at candle {i}: {bad}"

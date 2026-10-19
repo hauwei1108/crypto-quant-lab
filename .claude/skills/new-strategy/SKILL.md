@@ -15,7 +15,7 @@ description: Add a new Freqtrade strategy or a new version of an existing one in
 - `stoploss` between -0.25 and 0, market orders (config uses `price_side: other`).
 - No lookahead: rolling windows on past candles only (`.shift(1)` for channels), never `shift(-n)`, never `iloc[-1]`-style whole-frame stats. `tests/test_strategies.py` checks every signal candle by truncation.
 - Hyperopt parameters: only `buy` / `sell` spaces with narrow, meaningful ranges; precompute indicators for every value in `param.range` inside `populate_indicators`.
-- No informative pairs / external data unless the tests are extended to cover them.
+- No external data. Peer pairs from the research whitelist may be read through `self.dp` (same timeframe, merged on `date`) only if the strategy also runs with `dp` absent and has a fake-DataProvider test that truncates every pair (see `tests/test_cross_sectional.py`).
 
 ## Template
 
