@@ -122,3 +122,18 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - On 6 pairs the sample problem from `20261019-122649_TurtleRegimeV1` is gone: 71 OOS trades, PF 2.16, +103.0%, +98.6% at 0.2%/side, max DD 21.6%, OOS/IS Sharpe 0.68. It fails only the bootstrap gate: CI lower bound -0.52%, win rate 34%.
   - Same pattern as TsMomentum: a high PF from a few large breakout winners, but a per-trade distribution too skewed for the mean-trade CI to clear 0. OOS buy-and-hold (6 pairs, equal weight) was +151.7%.
   - **Decision: no hyperopt.** The failure is the distribution shape, not the parameters. Long-only 4h trend rules on these pairs so far behave like reduced-exposure beta: lower drawdown than holding, lower return, and no statistically separable per-trade edge.
+
+## 20261019-140255_BollingerMeanReversionV1 — BollingerMeanReversionV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H2: 1h close below lower Bollinger band with oversold RSI reverts to the middle band with positive expectancy after costs (6 pairs)
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261019-140255_BollingerMeanReversionV1/summary.md](runs/20261019-140255_BollingerMeanReversionV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.21453707114000004 not > 0.0
+  - oos_profit_factor: 0.8891427427009073 not >= 1.1
+  - oos_max_drawdown_account: 0.4247927350161359 not <= 0.25
+  - oos_stress_fee_profit_total: -0.41097058592 not > 0.0
+  - oos_bootstrap_mean_trade_ci_lower: -0.0037538636842108283 not > 0.0
+  - oos_to_is_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry): _pending_
