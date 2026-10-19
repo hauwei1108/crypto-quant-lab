@@ -95,3 +95,13 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - The default-parameter run `20261019-125154_TsMomentumV2` had the mirror failure: CI lower bound +0.1% but only 29 trades. With two pairs and a two-year OOS, this family sits right at the edge of what the gates can resolve. The point estimates are good, but the mean trade cannot be separated from zero with 30-ish trades.
   - IS-optimized PF fell from 2.45 to 1.87 while IS profit rose, and IS max DD rose to 37.7%. The optimizer traded quality for more trades.
   - **Decision: do not run more hyperopts on V2** (different seeds, epochs or loss would be p-hacking toward a PASS). Getting a real answer needs more independent trades, for example more pairs, which changes the research setup and needs a human decision.
+
+## 20261019-132931_TsMomentumV2 — TsMomentumV2 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H7 on 6 pairs: default-param TsMomentumV2 keeps OOS edge with enough trades for bootstrap CI lower bound above 0 (OOS not clean; needs holdout)
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261019-132931_TsMomentumV2/summary.md](runs/20261019-132931_TsMomentumV2/summary.md)
+- Failed gates:
+  - oos_bootstrap_mean_trade_ci_lower: -0.0019069711927279728 not > 0.0
+- Analysis (why it failed, what to try or never retry): _pending_
