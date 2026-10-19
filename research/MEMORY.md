@@ -18,14 +18,14 @@ Last updated: 2026-10-19
 | 項目 | 值 | 來源 |
 |---|---|---|
 | 交易所 / 市場 | Binance spot, USDT | `user_data/config.research.json` |
-| 標的 | BTC/USDT, ETH/USDT | `research/splits.json` |
+| 標的 | BTC、ETH、BNB、XRP、ADA、LTC（/USDT）；2026-10-19 前的 run 只有 BTC、ETH | `research/splits.json` |
 | 時間框架 | 1h、4h（依策略 `timeframe`） | strategies, `splits.json` |
 | In-sample | 2020-01-01 → 2023-07-01 | `splits.json` |
 | Out-of-sample | 2023-07-01 → 2025-07-01 | `splits.json` |
 | Holdout（保留） | 2025-07-01 → 2026-10-01 | `splits.json` |
 | 手續費 | 0.10%/邊（taker，無 BNB 折扣） | `splits.json` |
 | 壓力手續費 | 0.20%/邊（近似滑價 + 價差） | `splits.json` |
-| 資金配置 | 1000 USDT, max_open_trades 2, stake unlimited | config |
+| 資金配置 | 1000 USDT, max_open_trades 6（每個交易對約 1/6），stake unlimited；2026-10-19 前為 2 | config |
 | 驗證門檻 | 見 `validation_gates.json` | |
 
 ## 3. 已確認事實（必須引用 run_id）
@@ -69,6 +69,7 @@ Last updated: 2026-10-19
 
 - 2026-10-19：TsMomentumV2 預設參數只差 1 筆交易（29/30）。不縮小遲滯帶去湊交易數（那是依 OOS 調參），也不放寬 `oos_min_trades`。下一步：只在 IS 跑 hyperopt（mom_window、entry_band、exit_band，SharpeHyperOptLossDaily，random_state 42），再看同一段 OOS。這是 TsMomentum 系列第 1 次 hyperopt，計入多重檢定；即使 PASS，提議升級 Paper 前仍須 holdout 確認。
 - 2026-10-19：TsMomentumV2 hyperopt 後仍 FAIL（只差 bootstrap）。停止對 V2 調參（再換 seed/epochs/loss 屬 p-hacking）。TsMomentum 系列至今共 3 次 OOS 檢驗（V1、V2 預設、V2 hyperopt）。要得到可信答案需要更多獨立交易，例如增加交易對；這會改動 `splits.json` 的 pairs，需人類同意。
+- 2026-10-19：**人類在 thread 決策卡同意**把交易對從 BTC、ETH 擴大為 BTC、ETH、BNB、XRP、ADA、LTC（皆在 2019-11 前於 Binance 有 USDT 交易對，資料涵蓋整個 IS）。理由：TsMomentumV2 兩次都卡在樣本數，兩個交易對的 OOS 交易約 30 筆，無法判定優勢。SOL 2020-08 才上市，不納入。max_open_trades 同步從 2 改為 6，讓每個交易對都能同時持倉（等權），否則多數訊號會因倉位已滿被跳過。期間、手續費、gate 都沒變。**此後的 run 不能和之前的 run 直接比較**。下一步：用預設參數重跑 TsMomentumV2 與 TurtleRegimeV1。注意：新交易對大多是 alt，和 BTC 高度相關，交易不完全獨立。
 
 ## 6. Holdout 使用紀錄
 

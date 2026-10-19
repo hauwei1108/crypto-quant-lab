@@ -18,7 +18,14 @@ import pandas as pd
 from freqtrade.data.history import get_datahandler
 from freqtrade.enums import CandleType
 
-PAIRS = {"BTC/USDT": 40000.0, "ETH/USDT": 2500.0}
+PAIRS = {
+    "BTC/USDT": 40000.0,
+    "ETH/USDT": 2500.0,
+    "BNB/USDT": 300.0,
+    "XRP/USDT": 0.5,
+    "ADA/USDT": 0.4,
+    "LTC/USDT": 70.0,
+}
 
 
 def make_ohlcv(start: str, periods: int, freq: str, base: float, seed: int) -> pd.DataFrame:

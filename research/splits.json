@@ -1,7 +1,7 @@
 {
     "_comment": "Fixed research periods. Changing these invalidates comparisons with earlier runs; record the change in research/MEMORY.md.",
     "exchange": "binance",
-    "pairs": ["BTC/USDT", "ETH/USDT"],
+    "pairs": ["BTC/USDT", "ETH/USDT", "BNB/USDT", "XRP/USDT", "ADA/USDT", "LTC/USDT"],
     "timeframes": ["1h", "4h"],
     "download_timerange": "20191101-",
     "splits": {
