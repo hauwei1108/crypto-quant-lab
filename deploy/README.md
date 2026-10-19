@@ -1,115 +1,136 @@
-# Deployment spec: GitHub Actions → AWS OIDC → SSM → EC2
+# 部署規格：GitHub Actions → AWS OIDC → SSM → EC2
 
-> **Status: SPEC ONLY — NOT DEPLOYED.** Nothing in this directory has been applied
-> to AWS. No AWS resource, role, document, or bucket exists yet. Every AWS item below
-> is **NOT VERIFIED** until a human runs it with their AWS credentials.
+> **狀態：僅規格，尚未部署。** 本目錄的內容都還沒套用到 AWS。
+> 目前不存在任何相關的 AWS 資源、角色、SSM 文件或 S3 bucket。
+> 下面所有 AWS 項目，在人類用自己的 AWS 權限實際執行之前，一律視為 **NOT VERIFIED**。
 
-## 1. Target environment (as provided, not independently verified)
+## 1. 目標環境（依提供資訊，未獨立查證）
 
-| Item | Value |
+| 項目 | 值 |
 |---|---|
-| Region | ap-east-2 (Taipei) |
-| Instance | i-0505322df6b72ab44, t4g.medium (4 GiB), Amazon Linux 2023 arm64 |
-| Docker / Compose | installed / v2.40.3 |
-| Paper trading + FreqUI | `/opt/freqtrade` (webserver mode, `dry_run: true`), FreqUI via Cloudflare Tunnel + Access |
-| Shared with | AI Quant Lab (**must not be modified or stopped**) |
+| Region | ap-east-2（台北） |
+| Instance | i-0505322df6b72ab44，t4g.medium（4 GiB），Amazon Linux 2023 arm64 |
+| Docker / Compose | 已安裝 / v2.40.3 |
+| Paper Trading + FreqUI | `/opt/freqtrade`（webserver 模式，`dry_run: true`）；FreqUI 經 Cloudflare Tunnel + Access 對外 |
+| 共用者 | AI Quant Lab（**不得修改或停止**） |
 
-## 2. Isolation design on the EC2
+## 2. EC2 上的隔離設計
 
-| | Research (this repo) | Paper trading (existing) | AI Quant Lab |
+| | 研究（本 repo） | Paper Trading（現有） | AI Quant Lab |
 |---|---|---|---|
-| Directory | `/opt/crypto-quant-lab/{repo,results,bin,etc}` | `/opt/freqtrade` | unchanged |
-| Compose project | `cql-research` (one-shot `run --rm`) | existing project | unchanged |
-| Ports | none | `127.0.0.1:8081` → Cloudflare Tunnel | unchanged |
-| Data / results | `repo/user_data/{data,backtest_results,hyperopt_results}` | `/opt/freqtrade/user_data` | — |
-| Strategy source | `repo/user_data/strategies` (research versions) | only the version frozen in `paper/` (copied manually) | — |
-| Resources | 1 container at a time (`flock`), 1.5 GiB, 1 CPU, hyperopt `-j 1` | always-on bot | — |
-| Who changes it | SSM document `CQL-Research` (fixed actions) | **human only** | **nobody from this project** |
+| 目錄 | `/opt/crypto-quant-lab/{repo,results,bin,etc}` | `/opt/freqtrade` | 不變 |
+| Compose project | `cql-research`（一次性 `run --rm`） | 現有 project | 不變 |
+| Port | 無 | `127.0.0.1:8081` → Cloudflare Tunnel | 不變 |
+| 資料 / 結果 | `repo/user_data/{data,backtest_results,hyperopt_results}` | `/opt/freqtrade/user_data` | — |
+| 策略來源 | `repo/user_data/strategies`（研究版本） | 只用 `paper/` 中凍結的版本（人工複製） | — |
+| 資源 | 同時只跑 1 個容器（`flock`），1.5 GiB、1 CPU，hyperopt `-j 1` | 常駐 Bot | — |
+| 誰可以變更 | SSM 文件 `CQL-Research`（固定動作） | **只有人類** | **本專案任何流程都不碰** |
 
-Research containers never mount `/opt/freqtrade`, never publish ports, and never run
-`docker stop/rm/prune` or `compose down`. `scripts/check_safety.py` (run in CI and
-before every research job) rejects compose files that publish non-localhost ports,
-mount absolute host paths or `docker.sock`, or use host networking.
+研究容器的限制：
 
-## 3. Access path (least privilege)
+- 不掛載 `/opt/freqtrade`；
+- 不對外開 Port；
+- 不執行 `docker stop/rm/prune` 或 `compose down`。
+
+`scripts/check_safety.py` 在 CI 中、以及每次研究前都會執行。它會擋下以下 compose 設定：
+
+- Port 綁定在 127.0.0.1 以外；
+- 掛載主機的絕對路徑或 `docker.sock`；
+- 使用 host 網路。
+
+## 3. 存取路徑（最小權限）
 
 ```
-workflow_dispatch (main only, environment "aws-research" with required reviewer)
+workflow_dispatch（只限 main 分支；GitHub Environment "aws-research"，需指定審核人）
   └─ OIDC token  sub = repo:hauwei1108/crypto-quant-lab:environment:aws-research
-      └─ sts:AssumeRoleWithWebIdentity → role cql-github-research (1h)
-          ├─ ssm:SendCommand   ONLY document CQL-Research + ONLY instance i-0505322df6b72ab44
-          ├─ ssm:GetCommandInvocation / List*  (read-only)
-          ├─ s3:GetObject      artifacts bucket runs/*, ssm-output/*
-          └─ explicit Deny: AWS-* documents (AWS-RunShellScript …), Start/ResumeSession,
-                            automation, Create/UpdateDocument, PutParameter, ec2:*, iam:*
-CQL-Research document (Command, schema 2.2)
-  └─ action ∈ {status, sync, download, pipeline}; gitSha ^[0-9a-f]{40}$;
-     strategy ^[A-Z][A-Za-z0-9]{2,63}$; epochs ^[1-9][0-9]{0,3}$; hypothesis ASCII-safe
-  └─ runs ONLY /opt/crypto-quant-lab/bin/cql-ssm-entry (root-owned, installed by hand)
-        ├─ re-validates all arguments
-        ├─ refuses any commit not on origin/main (only PR-reviewed code runs)
-        ├─ runs as ec2-user, flock = one job at a time
-        └─ uploads research/runs/<run_id> tarball to S3 → workflow opens a PR with the record
+      └─ sts:AssumeRoleWithWebIdentity → IAM 角色 cql-github-research（1 小時）
+          ├─ ssm:SendCommand   只能用文件 CQL-Research，只能對 instance i-0505322df6b72ab44
+          ├─ ssm:GetCommandInvocation / List*（唯讀）
+          ├─ s3:GetObject      artifacts bucket 的 runs/*、ssm-output/*
+          └─ 明確 Deny：AWS-* 文件（AWS-RunShellScript 等）、Start/ResumeSession、
+                         Automation、Create/UpdateDocument、PutParameter、ec2:*、iam:*
+CQL-Research 文件（Command，schema 2.2）
+  └─ action ∈ {status, sync, download, pipeline}；gitSha ^[0-9a-f]{40}$；
+     strategy ^[A-Z][A-Za-z0-9]{2,63}$；epochs ^[1-9][0-9]{0,3}$；hypothesis 限安全 ASCII 字元
+  └─ 只執行 /opt/crypto-quant-lab/bin/cql-ssm-entry（root 擁有，人工安裝）
+        ├─ 重新驗證所有參數
+        ├─ 拒絕不在 origin/main 上的 commit（只執行經 PR 審核的程式碼）
+        ├─ 以 ec2-user 身分執行，flock 保證同時只有一個工作
+        └─ 把 research/runs/<run_id> 打包上傳 S3 → workflow 開 PR 帶回紀錄
 ```
 
-There is **no public endpoint and no free-form command path**: the role cannot use
-`AWS-RunShellScript`, cannot open sessions, and cannot change the document. Code that
-runs on the host is limited to what was merged into `main` through a reviewed PR.
+**沒有任何公開入口，也沒有可執行任意指令的路徑：**
 
-Files:
+- 這個角色不能使用 `AWS-RunShellScript`；
+- 不能開 Session；
+- 不能修改 SSM 文件；
+- 在主機上執行的程式碼，僅限經 PR 審核並合併進 `main` 的內容。
 
-- `cloudformation/cql-research-access.yaml` — role, SSM document, artifacts bucket, optional additive instance policy. cfn-lint: 0 errors / 0 warnings (ap-east-2).
-- `ec2/cql-ssm-entry.sh` — entry point for the document.
-- `workflow-templates/research-on-ec2.yml` — inactive workflow (outside `.github/workflows`).
+檔案：
 
-## 4. Activation checklist (human, in order)
+- `cloudformation/cql-research-access.yaml`：IAM 角色、SSM 文件、artifacts bucket，以及可選的 instance 附加權限。cfn-lint 檢查結果為 0 errors / 0 warnings（ap-east-2）。
+- `ec2/cql-ssm-entry.sh`：SSM 文件呼叫的入口腳本。
+- `workflow-templates/research-on-ec2.yml`：尚未啟用的 workflow，刻意放在 `.github/workflows` 之外。
 
-Each step needs AWS / GitHub admin access. Record completion in `research/MEMORY.md`.
+## 4. 啟用檢查清單（人工依序執行）
 
-1. **Check prerequisites (read-only):**
-   - instance has an IAM instance profile with `AmazonSSMManagedInstanceCore` and appears in SSM Fleet Manager as *Online*;
-   - `ec2-user` is in the `docker` group; `python3 --version` ≥ 3.9; `git` installed;
-   - whether `token.actions.githubusercontent.com` OIDC provider already exists (IAM → Identity providers).
-2. **EC2 layout** (as ec2-user unless noted):
+每一步都需要 AWS 或 GitHub 管理權限。完成後請記錄在 `research/MEMORY.md`。
+
+1. **確認前置條件（唯讀檢查）：**
+   - instance 有掛 IAM instance profile，且含 `AmazonSSMManagedInstanceCore`；
+   - 在 SSM Fleet Manager 中顯示為 *Online*；
+   - `ec2-user` 在 `docker` 群組內；
+   - `python3 --version` ≥ 3.9，已安裝 `git`；
+   - AWS 帳號是否已有 `token.actions.githubusercontent.com` OIDC provider（IAM → Identity providers）。
+2. **建立 EC2 目錄結構**（除註明外，以 ec2-user 執行）：
    ```bash
    sudo mkdir -p /opt/crypto-quant-lab/{bin,etc,results} && sudo chown ec2-user: /opt/crypto-quant-lab /opt/crypto-quant-lab/results
-   # read-only deploy key for the private repo (GitHub → repo → Settings → Deploy keys, no write access)
+   # 給私有 repo 用的唯讀 deploy key（GitHub → repo → Settings → Deploy keys，不要勾寫入權限）
    ssh-keygen -t ed25519 -N '' -f ~/.ssh/cql_deploy && cat ~/.ssh/cql_deploy.pub
    GIT_SSH_COMMAND='ssh -i ~/.ssh/cql_deploy' git clone git@github.com:hauwei1108/crypto-quant-lab.git /opt/crypto-quant-lab/repo
    git -C /opt/crypto-quant-lab/repo config core.sshCommand 'ssh -i ~/.ssh/cql_deploy'
    sudo install -o root -g root -m 0755 /opt/crypto-quant-lab/repo/deploy/ec2/cql-ssm-entry.sh /opt/crypto-quant-lab/bin/cql-ssm-entry
    ```
-3. **Manual smoke test on EC2 (before any automation):**
+3. **在 EC2 上手動試跑**（在啟用任何自動化之前）：
    ```bash
    cd /opt/crypto-quant-lab/repo
    python3 scripts/check_safety.py
    docker compose -f docker-compose.research.yml pull
    python3 scripts/research.py download
    python3 scripts/research.py pipeline EmaTrendV1 --no-hyperopt --hypothesis "baseline defaults"
-   docker ps   # confirm /opt/freqtrade and AI Quant Lab containers are still running
+   docker ps   # 確認 /opt/freqtrade 與 AI Quant Lab 的容器仍在執行
    ```
-4. **Deploy the stack** (CloudFormation console or CLI, region ap-east-2), parameters:
-   `CreateOidcProvider=true` only if step 1 found none; `InstanceRoleName=<instance role>` (adds an
-   *additive* S3 PutObject policy — review with whoever owns AI Quant Lab since the role is shared).
-   Then `echo <ArtifactsBucketName> | sudo tee /opt/crypto-quant-lab/etc/artifacts-bucket`.
-5. **GitHub:** create environment `aws-research` with required reviewer `hauwei1108`, deployment
-   branches = `main`; environment variables `CQL_AWS_ROLE_ARN`, `CQL_ARTIFACTS_BUCKET`,
-   `CQL_INSTANCE_ID=i-0505322df6b72ab44`. Settings → Actions → allow GitHub Actions to create PRs.
-   Branch protection on `main`: require PR + CI (`safety`, `paper-guard`, `host-compat`, `test`).
-6. Move the workflow template into `.github/workflows/` via PR; run `action=status` first.
+4. **部署 CloudFormation stack**（Console 或 CLI，region ap-east-2）。參數：
+   - `CreateOidcProvider=true`：只有在第 1 步確認帳號裡沒有 OIDC provider 時才設；
+   - `InstanceRoleName=<instance 角色名稱>`：會在這個角色上附加一條 S3 PutObject 權限（只增加、不修改既有權限）。因為角色與 AI Quant Lab 共用，請先與 AI Quant Lab 的負責人確認。
 
-Rollback: delete the CloudFormation stack (bucket is retained), remove
-`/opt/crypto-quant-lab`. Neither affects `/opt/freqtrade` or AI Quant Lab.
+   部署完成後執行：`echo <ArtifactsBucketName> | sudo tee /opt/crypto-quant-lab/etc/artifacts-bucket`
+5. **GitHub 設定：**
+   - 建立 environment `aws-research`：審核人設為 `hauwei1108`，Deployment branches 只允許 `main`；
+   - 在這個 environment 設定變數：`CQL_AWS_ROLE_ARN`、`CQL_ARTIFACTS_BUCKET`、`CQL_INSTANCE_ID=i-0505322df6b72ab44`；
+   - Settings → Actions：允許 GitHub Actions 建立 PR；
+   - `main` 分支保護：要求透過 PR，且 CI（`safety`、`paper-guard`、`host-compat`、`test`）必須通過。
+6. 透過 PR 把 workflow 模板移到 `.github/workflows/`，第一次先跑 `action=status`。
 
-## 5. Paper trading deployment (manual, out of automation scope)
+**回滾：** 刪除 CloudFormation stack（S3 bucket 會保留），再刪除 `/opt/crypto-quant-lab`。這兩個動作都不會影響 `/opt/freqtrade` 或 AI Quant Lab。
 
-The SSM document has no action that touches `/opt/freqtrade`. Promotion follows
-`paper/README.md`: a human copies the locked strategy into
-`/opt/freqtrade/user_data/strategies/`, switches that bot from `webserver` to `trade`
-mode **with `dry_run: true`**, keeps `api_server` bound for the existing Tunnel, and
-restarts only that compose project. Exchange keys stay empty (dry-run needs none).
+## 5. Paper Trading 部署（人工操作，不在自動化範圍內）
 
-## 6. Cost (rough, NOT VERIFIED against the pricing API)
+SSM 文件沒有任何會碰到 `/opt/freqtrade` 的動作。策略升級依照 `paper/README.md` 的流程，由人類執行：
 
-EC2 already exists. Additional: S3 (KB-sized tarballs, 30-day expiry on SSM output),
-SSM Run Command (no charge for standard commands), CloudFormation (free). Expected to be negligible.
+1. 把鎖定的策略複製到 `/opt/freqtrade/user_data/strategies/`。
+2. 把該 Bot 從 `webserver` 模式切換為 `trade` 模式，並**維持 `dry_run: true`**。
+3. `api_server` 維持原本給 Cloudflare Tunnel 使用的綁定設定。
+4. 只重啟該 compose project。
+
+交易所 API Key 維持空白，Dry-run 不需要 Key。
+
+## 6. 成本（粗估，未用 AWS Pricing API 查證）
+
+EC2 已經存在，不額外計算。新增的項目：
+
+- S3：只存 KB 等級的 tarball，SSM 輸出 30 天後自動刪除；
+- SSM Run Command：標準指令不收費；
+- CloudFormation：免費。
+
+預期新增成本可忽略。
