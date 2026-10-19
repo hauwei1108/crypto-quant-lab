@@ -154,3 +154,16 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Dead end. Losses in both periods: IS -75.8% (PF 0.70, max DD 78%) and OOS -21.5% (PF 0.89, max DD 42%), against buy-and-hold +747% / +152%. The win rate is 55-58%, but losers are larger than winners. On 1h, buying a close below the lower Bollinger band with RSI oversold in these trending markets mostly catches falling knives.
   - Frequency is high (872 OOS trades, about 1.2 per day), so costs matter: the stress fee takes the OOS result from -21.5% to -41.1%.
   - **Decision: never retry 1h Bollinger/RSI mean reversion on these pairs**, including with hyperopt. There is no IS edge to tune.
+
+## 20261019-141343_DonchianBreakoutV1 — DonchianBreakoutV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H3: 1h close above prior N-candle high with volume expansion leads to follow-through that covers costs (6 pairs)
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261019-141343_DonchianBreakoutV1/summary.md](runs/20261019-141343_DonchianBreakoutV1/summary.md)
+- Failed gates:
+  - oos_bootstrap_mean_trade_ci_lower: -0.0018802766290210973 not > 0.0
+- Analysis (why it failed, what to try or never retry):
+  - Closest yet on frequency, still FAIL on the per-trade bootstrap only (CI lower -0.19%). OOS +37.5% (PF 1.18, max DD 21.4%, 666 trades, win rate 34%) against 6-pair buy-and-hold +151.7%; IS +146.6% with PF 1.11 and max DD 64%, so the edge is thin in both periods.
+  - Same shape as the 4h trend family: about one winner in three, gains carried by a fat right tail, mean trade too small relative to its spread for the bootstrap to clear 0. Stress fee cuts OOS from +37.5% to +10.7%, so most of the edge is eaten by costs at 0.9 trades/day.
+  - **Decision: do not tune this on OOS.** A hyperopt on IS is allowed but unlikely to fix the bootstrap gate given IS PF 1.11; lower priority than a new idea class.
