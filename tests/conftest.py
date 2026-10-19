@@ -56,6 +56,7 @@ STRATEGIES = [
     "TurtleRegimeV1",
     "TrendPullbackV1",
     "TsMomentumV1",
+    "TsMomentumV2",
 ]
 
 

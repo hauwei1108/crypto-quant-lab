@@ -47,6 +47,7 @@ Last updated: 2026-10-19
 | H4 | 4h 收盤突破前 20 天高點且價格在約 50 天 EMA 之上，以 10 天低點出場；交易少、單筆大，0.2%/邊成本下 OOS PF ≥ 1.1 | TurtleRegimeV1 | **FAIL：樣本不足**（`20261019-122649_TurtleRegimeV1`，24 筆；點估計佳，未否定） |
 | H5 | 4h 上升趨勢中（收盤 > 50 天 SMA 且 25 天 SMA > 50 天 SMA）RSI(14) < 35 的回檔，回升到 RSI 65 的機率足以覆蓋成本 | TrendPullbackV1 | **否定**（`20261019-122817_TrendPullbackV1`，IS 無優勢） |
 | H6 | 4h 時間序列動能：30 天報酬 > 0 且價格 > 50 天 SMA 時持有、動能轉負出場，在 0.2%/邊成本下 OOS PF ≥ 1.1 且回撤小於買入持有 | TsMomentumV1 | **FAIL：只差 bootstrap**（`20261019-123036_TsMomentumV1`，CI 下界 −0.37%）；值得做 V2（加遲滯） |
+| H7 | TsMomentum 加進出場遲滯（30 天報酬 > +3% 才進場、< −3% 才出場），減少 0 附近反覆進出，使 OOS 平均單筆 bootstrap CI 下界 > 0（0.2%/邊成本） | TsMomentumV2 | 待 EC2 執行；OOS 非乾淨檢驗，PASS 需 holdout 確認 |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
