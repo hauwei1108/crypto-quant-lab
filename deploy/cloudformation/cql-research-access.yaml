@@ -117,7 +117,7 @@ Resources:
         parameters:
           action:
             type: String
-            allowedValues: [status, sync, download, pipeline]
+            allowedValues: [status, sync, download, pipeline, self-update]
           gitSha:
             type: String
             description: Commit on origin/main to run (40 hex chars).
@@ -143,10 +143,34 @@ Resources:
             name: cqlResearch
             inputs:
               timeoutSeconds: "21600"
+              # self-update lives here (not in the entry script) so a stale or
+              # broken entry script can always be replaced. It only installs the
+              # entry script from a commit already on origin/main (reviewed via PR).
+              # Owner-approved 2026-10-19 (project thread decision card).
               runCommand:
-                - >-
-                  /opt/crypto-quant-lab/bin/cql-ssm-entry "{{ action }}" "{{ gitSha }}"
-                  "{{ strategy }}" "{{ epochs }}" "{{ noHyperopt }}" "{{ hypothesis }}"
+                - |
+                  set -eu
+                  if [ "{{ action }}" = self-update ]; then
+                    BASE=/opt/crypto-quant-lab
+                    SHA="{{ gitSha }}"
+                    exec 9>"$BASE/run.lock"
+                    flock -n 9 || { echo "another research job is running"; exit 75; }
+                    cd "$BASE/repo"
+                    runuser -u ec2-user -- git fetch --quiet origin main
+                    runuser -u ec2-user -- git merge-base --is-ancestor "$SHA" origin/main \
+                      || { echo "commit $SHA is not on origin/main (unreviewed) - refused"; exit 65; }
+                    if ! runuser -u ec2-user -- git diff --quiet || ! runuser -u ec2-user -- git diff --cached --quiet; then
+                      echo "stashing local edits: $(runuser -u ec2-user -- git diff --name-only HEAD | tr '\n' ' ')"
+                      runuser -u ec2-user -- git -c user.name=cql-self-update -c user.email=cql-self-update@localhost \
+                        stash push --quiet -m "cql self-update $(date -u +%Y%m%dT%H%M%SZ)"
+                    fi
+                    runuser -u ec2-user -- git checkout --quiet --detach "$SHA"
+                    install -o root -g root -m 0755 deploy/ec2/cql-ssm-entry.sh "$BASE/bin/cql-ssm-entry"
+                    echo "installed cql-ssm-entry from $SHA (sha256 $(sha256sum "$BASE/bin/cql-ssm-entry" | cut -c1-16))"
+                    exit 0
+                  fi
+                  exec /opt/crypto-quant-lab/bin/cql-ssm-entry "{{ action }}" "{{ gitSha }}" \
+                    "{{ strategy }}" "{{ epochs }}" "{{ noHyperopt }}" "{{ hypothesis }}"
 
   GitHubResearchRole:
     Type: AWS::IAM::Role

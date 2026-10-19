@@ -11,7 +11,7 @@ on:
     inputs:
       action:
         type: choice
-        options: [status, sync, download, pipeline]
+        options: [status, sync, download, pipeline, self-update]
         default: status
       strategy:
         type: string
