@@ -131,4 +131,8 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Record: [runs/20261019-135640_CsMomentumV1/summary.md](runs/20261019-135640_CsMomentumV1/summary.md)
 - Failed gates:
   - oos_bootstrap_mean_trade_ci_lower: -0.002422403302181424 not > 0.0
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - 193 OOS trades, PF 1.68, +60.9%, +51.2% at 0.2%/side, max DD 18.2%, OOS/IS Sharpe 0.77. Fails only the bootstrap gate: CI [-0.24%, +4.85%], win rate 29%.
+  - The rotation lowered drawdown (IS 16.5%, OOS 18.2%) and had the best Sharpe so far (OOS 0.46), but its OOS return is well below 6-pair buy-and-hold (+151.7%). The per-trade distribution has the same shape as the trend strategies: about 7 in 10 trades lose, a few big winners carry the mean, and the CI is wide even with 193 trades.
+  - This is the 4th distinct idea in a row (TsMomentum, Turtle, rotation) to pass every gate except the per-trade bootstrap, and none beats buy-and-hold. Long-only rules that hold coins in up-trends seem to capture part of the market move with less drawdown, not a separate edge.
+  - **Decision: no hyperopt.** Next: run the untested 1h mean-reversion and breakout ideas (H2, H3), whose trade distribution should be different (higher win rate, smaller winners).
