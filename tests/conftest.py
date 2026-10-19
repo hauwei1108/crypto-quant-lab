@@ -57,6 +57,7 @@ STRATEGIES = [
     "TrendPullbackV1",
     "TsMomentumV1",
     "TsMomentumV2",
+    "CsMomentumV1",
 ]
 
 

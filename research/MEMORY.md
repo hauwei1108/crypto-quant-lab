@@ -54,6 +54,7 @@ Last updated: 2026-10-19
 | H5 | 4h 上升趨勢中（收盤 > 50 天 SMA 且 25 天 SMA > 50 天 SMA）RSI(14) < 35 的回檔，回升到 RSI 65 的機率足以覆蓋成本 | TrendPullbackV1 | **否定**（`20261019-122817_TrendPullbackV1`，IS 無優勢） |
 | H6 | 4h 時間序列動能：30 天報酬 > 0 且價格 > 50 天 SMA 時持有、動能轉負出場，在 0.2%/邊成本下 OOS PF ≥ 1.1 且回撤小於買入持有 | TsMomentumV1 | **FAIL：只差 bootstrap**（`20261019-123036_TsMomentumV1`，CI 下界 −0.37%）；值得做 V2（加遲滯） |
 | H7 | TsMomentum 加進出場遲滯（30 天報酬 > +3% 才進場、< −3% 才出場），減少 0 附近反覆進出，使 OOS 平均單筆 bootstrap CI 下界 > 0（0.2%/邊成本） | TsMomentumV2 | **否定**：2 對預設差 1 筆、hyperopt 差 bootstrap；6 對 111 筆仍差 bootstrap（`20261019-132931_TsMomentumV2`）。系列停止 |
+| H8 | 6 個交易對之間的相對強弱輪動（4h）：BTC 在約 50 天 SMA 之上時，只持有 30 天報酬排名前 2 的幣，排名掉出前 4 或動能轉負就出場；報酬來源是幣之間的強弱差而非大盤方向，OOS 平均單筆 bootstrap CI 下界 > 0（0.2%/邊成本） | CsMomentumV1 | 待 EC2 執行；OOS 期間已被前面的趨勢策略看過，PASS 需 holdout 確認 |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -74,6 +75,7 @@ Last updated: 2026-10-19
 - 2026-10-19：TsMomentumV2 hyperopt 後仍 FAIL（只差 bootstrap）。停止對 V2 調參（再換 seed/epochs/loss 屬 p-hacking）。TsMomentum 系列至今共 3 次 OOS 檢驗（V1、V2 預設、V2 hyperopt）。要得到可信答案需要更多獨立交易，例如增加交易對；這會改動 `splits.json` 的 pairs，需人類同意。
 - 2026-10-19：**人類在 thread 決策卡同意**把交易對從 BTC、ETH 擴大為 BTC、ETH、BNB、XRP、ADA、LTC（皆在 2019-11 前於 Binance 有 USDT 交易對，資料涵蓋整個 IS）。理由：TsMomentumV2 兩次都卡在樣本數，兩個交易對的 OOS 交易約 30 筆，無法判定優勢。SOL 2020-08 才上市，不納入。max_open_trades 同步從 2 改為 6，讓每個交易對都能同時持倉（等權），否則多數訊號會因倉位已滿被跳過。期間、手續費、gate 都沒變。**此後的 run 不能和之前的 run 直接比較**。下一步：用預設參數重跑 TsMomentumV2 與 TurtleRegimeV1。注意：新交易對大多是 alt，和 BTC 高度相關，交易不完全獨立。
 - 2026-10-19：6 對結果出來後，停止 TsMomentum 系列與 TurtleRegime 調參。理由：失敗原因是每筆報酬分佈的形狀（勝率 1/3、靠少數大單），不是參數；而且沒有一個 OOS 跑贏買入持有。下一個方向需要和趨勢不同的報酬來源（例如 6 個交易對之間的相對強弱輪動），另立假說。
+- 2026-10-19：開放策略透過 DataProvider 讀同一 whitelist、同一時間框架的其他交易對（依 `date` 對齊），用於橫截面排名；條件是 `tests/test_cross_sectional.py` 用假 DataProvider 驗證排名正確，且同時截斷所有交易對時沒有 lookahead。第一個使用者是 CsMomentumV1（H8）。
 
 ## 6. Holdout 使用紀錄
 
