@@ -89,4 +89,9 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Record: [runs/20261019-130205_TsMomentumV2/summary.md](runs/20261019-130205_TsMomentumV2/summary.md)
 - Failed gates:
   - oos_bootstrap_mean_trade_ci_lower: -0.001596843861326263 not > 0.0
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - First hyperopt of the TsMomentum family (200 epochs, IS only, SharpeHyperOptLossDaily, random_state 42). It picked mom_window 65 (about 11 days, down from 180), entry_band 0.04, exit_band 0.04.
+  - OOS now has 35 trades (passes `oos_min_trades`), PF 1.94, +110.5%, +103.5% at 0.2%/side, max DD 18.0%, OOS/IS Sharpe 0.81. It fails only the bootstrap gate: CI lower bound -0.16%, OOS win rate 37%.
+  - The default-parameter run `20261019-125154_TsMomentumV2` had the mirror failure: CI lower bound +0.1% but only 29 trades. With two pairs and a two-year OOS, this family sits right at the edge of what the gates can resolve. The point estimates are good, but the mean trade cannot be separated from zero with 30-ish trades.
+  - IS-optimized PF fell from 2.45 to 1.87 while IS profit rose, and IS max DD rose to 37.7%. The optimizer traded quality for more trades.
+  - **Decision: do not run more hyperopts on V2** (different seeds, epochs or loss would be p-hacking toward a PASS). Getting a real answer needs more independent trades, for example more pairs, which changes the research setup and needs a human decision.
