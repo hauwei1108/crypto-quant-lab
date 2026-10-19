@@ -4,8 +4,6 @@
 人工 / AI 必須補上 **Analysis**：失敗的根本原因，以及結論是 `dead end` 還是 `retry as V<n+1> because ...`。
 NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.md`。
 
-_目前尚無真實資料的 FAIL 紀錄。_
-
 ## 20261019-094754_EmaTrendV1 — EmaTrendV1 v1.0.0
 
 - Verdict: FAIL (pipeline-no-hyperopt)
@@ -18,4 +16,9 @@ _目前尚無真實資料的 FAIL 紀錄。_
   - oos_stress_fee_profit_total: -0.17136285718 not > 0.0
   - oos_bootstrap_mean_trade_ci_lower: -0.0038400900162521624 not > 0.0
   - oos_to_is_sharpe_ratio: 0.2038738187954526 not >= 0.3
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: fee-sensitive + weak edge even in IS.** OOS 262 trades (0.36/day), win rate 28.6%, PF 1.045 at 0.10%/side. Raising fees to 0.20%/side costs ≈ 262 × 0.2% ≈ 24 pp and turns +7.3% into −17.1% (PF 0.89). Bootstrap 95% CI of mean trade is [−0.38%, +0.66%], so the OOS edge is indistinguishable from zero.
+  - IS was not convincing either: +351% vs market +863%, PF 1.30, p-value 0.14, max DD 32%. OOS/IS Sharpe ratio 0.20 shows the IS result mostly came from the 2020–2021 bull run.
+  - Exits are almost all `exit_signal` (258/262 OOS); the 8% stoploss rarely triggers, so drawdown (26.4%) comes from many small cross-down losses during chop, not from single crashes.
+  - Per pair OOS: ETH +7.3%, BTC −0.05% at base fee; both negative under stress.
+  - **Decision: dead end** for EmaTrendV1 on 1h. Do not run hyperopt on V1 to rescue it: the default-parameter IS edge is not significant (p = 0.14), so tuning would mostly fit noise. A trend idea is only worth retrying as a new version that cuts trade count by ~3× or more (e.g. 4h timeframe, or a regime/ADX filter) so that fees are a small share of the average trade; that is a new hypothesis, not a fix of V1.
