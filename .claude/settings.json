@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(**/paper/**)",
+      "Write(**/paper/**)",
+      "Bash(git push origin main*)",
+      "Bash(git push origin HEAD:main*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(freqtrade trade*)",
+      "Bash(docker system prune*)",
+      "Bash(docker stop*)",
+      "Bash(docker kill*)",
+      "Bash(docker rm*)",
+      "Bash(docker compose down*)",
+      "Bash(docker-compose down*)"
+    ]
+  }
+}

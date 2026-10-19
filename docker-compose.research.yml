@@ -1,0 +1,20 @@
+# Research runner: one-shot containers only (`docker compose run --rm`).
+# Isolated from /opt/freqtrade (paper trading + FreqUI) and AI Quant Lab:
+#   - separate compose project name, no published ports, no api_server
+#   - mounts only this repo's user_data (data, results, strategies)
+#   - resource caps sized for a shared t4g.medium (4 GiB)
+# Invoked via scripts/research.py (CQL_RUNNER=docker, the default).
+name: cql-research
+
+services:
+  freqtrade:
+    image: freqtradeorg/freqtrade:${FREQTRADE_IMAGE_TAG:-2026.9}
+    restart: "no"
+    working_dir: /freqtrade
+    volumes:
+      - ./user_data:/freqtrade/user_data
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 1.0
+    # Entrypoint of the official image is `freqtrade`; arguments come from research.py.
+    command: ["--version"]

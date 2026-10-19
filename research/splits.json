@@ -1,0 +1,17 @@
+{
+    "_comment": "Fixed research periods. Changing these invalidates comparisons with earlier runs; record the change in research/MEMORY.md.",
+    "exchange": "binance",
+    "pairs": ["BTC/USDT", "ETH/USDT"],
+    "timeframes": ["1h", "4h"],
+    "download_timerange": "20191101-",
+    "splits": {
+        "in_sample": "20200101-20230701",
+        "out_of_sample": "20230701-20250701",
+        "holdout": "20250701-20261001"
+    },
+    "costs": {
+        "fee": 0.001,
+        "stress_fee": 0.002,
+        "note": "Binance spot taker 0.10% per side, no BNB discount. stress_fee (0.20%/side) approximates slippage + spread; no separate slippage model."
+    }
+}

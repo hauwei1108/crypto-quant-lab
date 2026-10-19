@@ -1,0 +1,65 @@
+"""Strategy contract tests on synthetic candles (no network, no exchange)."""
+
+import numpy as np
+import pytest
+from conftest import STRATEGIES, STRATEGY_DIR, load_strategy
+from make_synthetic_data import make_ohlcv
+
+SIGNAL_COLS = ["enter_long", "exit_long"]
+
+
+def _analyze(strategy, df):
+    meta = {"pair": "BTC/USDT"}
+    df = strategy.advise_indicators(df.copy(), meta)
+    df = strategy.advise_entry(df, meta)
+    df = strategy.advise_exit(df, meta)
+    df[SIGNAL_COLS] = df[SIGNAL_COLS].fillna(0).astype(int)
+    return df
+
+
+@pytest.fixture(scope="module")
+def candles():
+    return make_ohlcv("2024-01-01", 1500, "1h", 40000.0, seed=7)
+
+
+def test_every_strategy_file_is_listed():
+    files = sorted(p.stem for p in STRATEGY_DIR.glob("*.py") if not p.name.startswith("_"))
+    assert files == sorted(STRATEGIES)
+
+
+@pytest.mark.parametrize("name", STRATEGIES)
+def test_strategy_contract(name):
+    s = load_strategy(name)
+    assert s.INTERFACE_VERSION == 3
+    assert s.can_short is False, "spot research is long-only"
+    assert s.timeframe == "1h"
+    assert -0.25 <= s.stoploss < 0, "stoploss must be set and bounded"
+    assert s.version() and s.version().count(".") == 2, "version() must return semver"
+    assert name.rstrip("0123456789").endswith("V"), "class name must carry its major version"
+
+
+@pytest.mark.parametrize("name", STRATEGIES)
+def test_strategy_generates_entries_and_exits(name, candles):
+    df = _analyze(load_strategy(name), candles)
+    assert df["enter_long"].sum() > 0
+    assert df["exit_long"].sum() > 0
+
+
+@pytest.mark.parametrize("name", STRATEGIES)
+def test_no_lookahead_by_truncation(name, candles):
+    """Candle i must look identical whether or not candles after i exist.
+
+    Checked at every signal candle (where a leak would matter) plus a few
+    plain candles, across every indicator and signal column.
+    """
+    strategy = load_strategy(name)
+    full = _analyze(strategy, candles)
+    signal_rows = full.index[(full["enter_long"] == 1) | (full["exit_long"] == 1)]
+    rows = sorted(set(signal_rows[signal_rows >= strategy.startup_candle_count][:40]) | {600, 900, 1200})
+    numeric = list(full.select_dtypes(include="number").columns)
+    for i in rows:
+        part = _analyze(strategy, candles.iloc[: i + 1].copy())
+        expected = full.loc[i, numeric].astype(float).to_numpy()
+        actual = part.iloc[-1][numeric].astype(float).to_numpy()
+        bad = [c for c, e, a in zip(numeric, expected, actual) if not np.isclose(e, a, equal_nan=True)]
+        assert not bad, f"lookahead at candle {i}: columns {bad} change when future candles are removed"

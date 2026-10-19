@@ -1,0 +1,5 @@
+# CI / local test environment. Research on EC2 uses the official Docker image
+# freqtradeorg/freqtrade:2026.9 instead (docker-compose.research.yml).
+freqtrade[hyperopt]==2026.9
+pytest==9.1.1
+ruff==0.17.1

@@ -1,0 +1,121 @@
+# TEMPLATE — NOT ACTIVE. Lives outside .github/workflows on purpose.
+# Activate only after deploy/README.md "Activation checklist" is complete:
+#   git mv deploy/workflow-templates/research-on-ec2.yml .github/workflows/
+#
+# Runs a fixed research action on the EC2 via SSM (document CQL-Research),
+# then opens a PR with the run record. No free-form commands.
+name: research-on-ec2
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [status, download, pipeline]
+        default: status
+      strategy:
+        type: string
+        default: EmaTrendV1
+      epochs:
+        type: string
+        default: "200"
+      no_hyperopt:
+        type: boolean
+        default: false
+      hypothesis:
+        type: string
+        default: "n/a"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ec2-research
+  cancel-in-progress: false
+
+jobs:
+  run:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: aws-research # required reviewers; the IAM role trusts only this environment
+    timeout-minutes: 380
+    permissions:
+      id-token: write
+      contents: write
+      pull-requests: write
+    env:
+      AWS_REGION: ap-east-2
+      INSTANCE_ID: ${{ vars.CQL_INSTANCE_ID }}
+      BUCKET: ${{ vars.CQL_ARTIFACTS_BUCKET }}
+      IN_ACTION: ${{ inputs.action }}
+      IN_STRATEGY: ${{ inputs.strategy }}
+      IN_EPOCHS: ${{ inputs.epochs }}
+      IN_NO_HYPEROPT: ${{ inputs.no_hyperopt }}
+      IN_HYPOTHESIS: ${{ inputs.hypothesis }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate inputs
+        run: |
+          [[ $IN_STRATEGY =~ ^[A-Z][A-Za-z0-9]{2,63}$ ]] || { echo "bad strategy"; exit 1; }
+          [[ $IN_EPOCHS =~ ^[1-9][0-9]{0,3}$ ]] || { echo "bad epochs"; exit 1; }
+          re='^[A-Za-z0-9 .,:;()%/+_-]{1,200}$'
+          [[ $IN_HYPOTHESIS =~ $re ]] || { echo "bad hypothesis"; exit 1; }
+          test -f "user_data/strategies/${IN_STRATEGY}.py" || { echo "unknown strategy"; exit 1; }
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.CQL_AWS_ROLE_ARN }}
+          aws-region: ap-east-2
+          role-session-name: cql-${{ github.run_id }}
+
+      - name: Send SSM command (CQL-Research)
+        id: send
+        run: |
+          params=$(jq -nc --arg a "$IN_ACTION" --arg s "$GITHUB_SHA" --arg st "$IN_STRATEGY" \
+            --arg e "$IN_EPOCHS" --arg n "$IN_NO_HYPEROPT" --arg h "$IN_HYPOTHESIS" \
+            '{action:[$a],gitSha:[$s],strategy:[$st],epochs:[$e],noHyperopt:[$n],hypothesis:[$h]}')
+          cmd_id=$(aws ssm send-command --document-name CQL-Research \
+            --instance-ids "$INSTANCE_ID" --parameters "$params" \
+            --output-s3-bucket-name "$BUCKET" --output-s3-key-prefix ssm-output \
+            --query Command.CommandId --output text)
+          echo "command_id=$cmd_id" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for result
+        id: wait
+        env:
+          CMD_ID: ${{ steps.send.outputs.command_id }}
+        run: |
+          while :; do
+            status=$(aws ssm get-command-invocation --command-id "$CMD_ID" \
+              --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
+            case $status in Pending|InProgress|Delayed) sleep 30 ;; *) break ;; esac
+          done
+          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" \
+            --query StandardOutputContent --output text | tee ssm-stdout.txt
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          run_id=$(sed -n 's/^CQL_RUN_ID=//p' ssm-stdout.txt | tail -n1)
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          [ "$status" = Success ] || { echo "SSM status: $status"; exit 1; }
+
+      - name: Import run record and open PR
+        if: inputs.action == 'pipeline' && steps.wait.outputs.run_id != ''
+        env:
+          RUN_ID: ${{ steps.wait.outputs.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $RUN_ID =~ ^[0-9]{8}-[0-9]{6}_[A-Za-z][A-Za-z0-9_]{2,63}$ ]] || exit 1
+          mkdir -p "$RUNNER_TEMP/run"
+          aws s3 cp "s3://$BUCKET/runs/$RUN_ID.tar.gz" "$RUNNER_TEMP/run.tar.gz"
+          tar -C "$RUNNER_TEMP/run" -xzf "$RUNNER_TEMP/run.tar.gz"
+          python3 scripts/research.py import-run "$RUNNER_TEMP/run/$RUN_ID"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "research/$RUN_ID"
+          git add research/
+          git commit -m "research: record $RUN_ID"
+          git push -u origin "research/$RUN_ID"
+          verdict=$(python3 -c "import json;print(json.load(open('research/runs/$RUN_ID/run.json'))['verdict'])")
+          gh pr create --base main --head "research/$RUN_ID" \
+            --title "research: $RUN_ID ($verdict)" \
+            --body "Run record produced on EC2 by workflow run ${{ github.run_id }}. Verdict: **$verdict**. Fill in FAILED_STRATEGIES.md analysis / MEMORY.md before merging."

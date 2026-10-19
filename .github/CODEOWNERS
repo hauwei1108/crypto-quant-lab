@@ -1,0 +1,9 @@
+# Default reviewer for everything
+*                                   @hauwei1108
+# Frozen paper-trading strategy and research guardrails
+/paper/                             @hauwei1108
+/research/splits.json               @hauwei1108
+/research/validation_gates.json     @hauwei1108
+/scripts/check_safety.py            @hauwei1108
+/deploy/                            @hauwei1108
+/.github/                           @hauwei1108
