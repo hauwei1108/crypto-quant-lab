@@ -80,3 +80,13 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - IS +1055% vs buy-and-hold +848%, but IS max DD 33.3%. OOS +115% still trailed buy-and-hold (+141%) with a smaller drawdown.
   - Caveat: the CI lower bound is barely positive and the design was chosen after seeing V1's OOS, so this OOS is not a clean test.
   - **Decision:** do not shrink the bands to get one more OOS trade (that would be tuning on OOS). Next step is a hyperopt of the band and window parameters on IS only, then the same OOS check; any PASS still needs holdout before paper. Do not loosen `oos_min_trades`.
+
+## 20261019-130205_TsMomentumV2 — TsMomentumV2 v1.0.0
+
+- Verdict: FAIL (pipeline)
+- Hypothesis: H7 hyperopt: IS-tuned mom_window and hysteresis bands keep OOS edge with 30+ trades and bootstrap CI lower bound above 0 (OOS not clean; needs holdout)
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261019-130205_TsMomentumV2/summary.md](runs/20261019-130205_TsMomentumV2/summary.md)
+- Failed gates:
+  - oos_bootstrap_mean_trade_ci_lower: -0.001596843861326263 not > 0.0
+- Analysis (why it failed, what to try or never retry): _pending_
