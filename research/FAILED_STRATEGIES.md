@@ -74,4 +74,9 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Record: [runs/20261019-125154_TsMomentumV2/summary.md](runs/20261019-125154_TsMomentumV2/summary.md)
 - Failed gates:
   - oos_min_trades: 29 not >= 30
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - Missed only `oos_min_trades` by one trade (29 vs 30). Every other gate passed: OOS PF 2.43, +115.4%, +109.6% at 0.2%/side, max DD 18.5%, bootstrap mean-trade CI lower bound +0.1%, OOS/IS Sharpe 1.01.
+  - The hysteresis worked as intended: OOS trades fell from 96 (V1) to 29, win rate rose from 24% to 41%, and the CI lower bound moved from -0.37% to just above 0. That is the H7 mechanism, but it also cut the sample below the gate.
+  - IS +1055% vs buy-and-hold +848%, but IS max DD 33.3%. OOS +115% still trailed buy-and-hold (+141%) with a smaller drawdown.
+  - Caveat: the CI lower bound is barely positive and the design was chosen after seeing V1's OOS, so this OOS is not a clean test.
+  - **Decision:** do not shrink the bands to get one more OOS trade (that would be tuning on OOS). Next step is a hyperopt of the band and window parameters on IS only, then the same OOS check; any PASS still needs holdout before paper. Do not loosen `oos_min_trades`.

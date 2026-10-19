@@ -9,6 +9,7 @@ Last updated: 2026-10-19
 - EC2 已下載 Binance BTC/USDT、ETH/USDT 1h 與 4h 真實行情（2019-11-01 起）。research-on-ec2 workflow 已能完整跑通（status / sync / download / pipeline → 自動開 run 紀錄 PR）。
 - 第一個真實資料結果：EmaTrendV1 預設參數 **FAIL**（`20261019-094754_EmaTrendV1`）。
 - 4h 第一輪（H4–H6）全部 FAIL，但 TsMomentumV1 只差 bootstrap gate，TurtleRegimeV1 只是樣本不足（見第 3 節）。
+- TsMomentumV2（H7）預設參數 FAIL，只差 1 筆交易（29/30），其他 gate 全過；下一步 IS hyperopt。
 - BollingerMeanReversionV1、DonchianBreakoutV1 仍只在合成資料上通過契約、lookahead 與 smoke backtest 測試。
 - Paper Trading：尚未指定策略（`paper/PAPER_LOCK.json` 為空）。
 
@@ -35,6 +36,7 @@ Last updated: 2026-10-19
 - TurtleRegimeV1 v1.0.0（4h，20 天高點突破 + 50 天 EMA 過濾，10 天低點出場）預設參數 FAIL，但只因樣本太少：OOS 只有 24 筆，PF 1.96，獲利 +71.4%，壓力手續費下 +67.5%，bootstrap CI [−1.2%, +13.6%]。同期買入持有 +141%。`20261019-122649_TurtleRegimeV1`
 - TrendPullbackV1 v1.0.0（4h，上升趨勢中 RSI<35 買、>65 賣）IS 就沒有優勢：PF 1.04、+7.3%，同期買入持有 +848%。OOS PF 1.09。`20261019-122817_TrendPullbackV1`
 - TsMomentumV1 v1.0.0（4h，30 天報酬>0 且收盤>50 天 SMA 時持有）只差 bootstrap gate：OOS 96 筆，PF 1.70，獲利 +82.8%，壓力手續費下 +66.4%，max DD 22.9%，CI 下界 −0.37%。勝率 24%，靠少數大賺。同期買入持有 +141%。`20261019-123036_TsMomentumV1`
+- TsMomentumV2 v1.0.0（V1 加 ±3% 遲滯）只差交易數 gate：OOS 29 筆（門檻 30），PF 2.43，+115.4%，壓力手續費下 +109.6%，max DD 18.5%，bootstrap CI 下界 +0.1%，OOS/IS Sharpe 1.01。遲滯把 OOS 交易從 96 降到 29、勝率從 24% 升到 41%。IS max DD 33.3%。同期買入持有 +141%。`20261019-125154_TsMomentumV2`
 - 改用 4h 後，三個策略的手續費都不再是主因：壓力費用只讓 OOS 報酬少 4 到 16 個百分點，EmaTrendV1 是 24 個百分點。`20261019-122649_TurtleRegimeV1`、`20261019-123036_TsMomentumV1`
 
 ## 4. 假說佇列
@@ -47,7 +49,7 @@ Last updated: 2026-10-19
 | H4 | 4h 收盤突破前 20 天高點且價格在約 50 天 EMA 之上，以 10 天低點出場；交易少、單筆大，0.2%/邊成本下 OOS PF ≥ 1.1 | TurtleRegimeV1 | **FAIL：樣本不足**（`20261019-122649_TurtleRegimeV1`，24 筆；點估計佳，未否定） |
 | H5 | 4h 上升趨勢中（收盤 > 50 天 SMA 且 25 天 SMA > 50 天 SMA）RSI(14) < 35 的回檔，回升到 RSI 65 的機率足以覆蓋成本 | TrendPullbackV1 | **否定**（`20261019-122817_TrendPullbackV1`，IS 無優勢） |
 | H6 | 4h 時間序列動能：30 天報酬 > 0 且價格 > 50 天 SMA 時持有、動能轉負出場，在 0.2%/邊成本下 OOS PF ≥ 1.1 且回撤小於買入持有 | TsMomentumV1 | **FAIL：只差 bootstrap**（`20261019-123036_TsMomentumV1`，CI 下界 −0.37%）；值得做 V2（加遲滯） |
-| H7 | TsMomentum 加進出場遲滯（30 天報酬 > +3% 才進場、< −3% 才出場），減少 0 附近反覆進出，使 OOS 平均單筆 bootstrap CI 下界 > 0（0.2%/邊成本） | TsMomentumV2 | 待 EC2 執行；OOS 非乾淨檢驗，PASS 需 holdout 確認 |
+| H7 | TsMomentum 加進出場遲滯（30 天報酬 > +3% 才進場、< −3% 才出場），減少 0 附近反覆進出，使 OOS 平均單筆 bootstrap CI 下界 > 0（0.2%/邊成本） | TsMomentumV2 | **FAIL：只差 1 筆**（`20261019-125154_TsMomentumV2`，OOS 29 筆，其餘 gate 全過）；下一步 IS hyperopt，PASS 仍需 holdout |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -63,6 +65,8 @@ Last updated: 2026-10-19
 
 - 2026-10-19：H4–H6 第一輪結果出來後（見第 3 節），下一步以 TsMomentum V2（出場加遲滯，減少動能在 0 附近的反覆進出）為優先。這個改動是看過 OOS 結果後才設計的，所以 V2 的 OOS 已經不算乾淨的檢驗：若 V2 PASS，要提議升級 Paper 前必須用 holdout 確認。TurtleRegime 不調參，等更多樣本（加交易對或延長資料需人類決定）。TrendPullback 放棄。
 - 2026-10-19：這三個 run 的 run.json 都標 `dirty working tree`。EC2 checkout 在 self-update 時已把舊的本機修改 stash，追蹤中的檔案應該是乾淨的，推測是有未追蹤檔案；策略檔 sha256 都有記錄，結果可重現。原因待查。
+
+- 2026-10-19：TsMomentumV2 預設參數只差 1 筆交易（29/30）。不縮小遲滯帶去湊交易數（那是依 OOS 調參），也不放寬 `oos_min_trades`。下一步：只在 IS 跑 hyperopt（mom_window、entry_band、exit_band，SharpeHyperOptLossDaily，random_state 42），再看同一段 OOS。這是 TsMomentum 系列第 1 次 hyperopt，計入多重檢定；即使 PASS，提議升級 Paper 前仍須 holdout 確認。
 
 ## 6. Holdout 使用紀錄
 
