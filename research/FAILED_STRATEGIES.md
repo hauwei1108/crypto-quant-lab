@@ -95,3 +95,30 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - The default-parameter run `20261019-125154_TsMomentumV2` had the mirror failure: CI lower bound +0.1% but only 29 trades. With two pairs and a two-year OOS, this family sits right at the edge of what the gates can resolve. The point estimates are good, but the mean trade cannot be separated from zero with 30-ish trades.
   - IS-optimized PF fell from 2.45 to 1.87 while IS profit rose, and IS max DD rose to 37.7%. The optimizer traded quality for more trades.
   - **Decision: do not run more hyperopts on V2** (different seeds, epochs or loss would be p-hacking toward a PASS). Getting a real answer needs more independent trades, for example more pairs, which changes the research setup and needs a human decision.
+
+## 20261019-132931_TsMomentumV2 — TsMomentumV2 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H7 on 6 pairs: default-param TsMomentumV2 keeps OOS edge with enough trades for bootstrap CI lower bound above 0 (OOS not clean; needs holdout)
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261019-132931_TsMomentumV2/summary.md](runs/20261019-132931_TsMomentumV2/summary.md)
+- Failed gates:
+  - oos_bootstrap_mean_trade_ci_lower: -0.0019069711927279728 not > 0.0
+- Analysis (why it failed, what to try or never retry):
+  - First run on 6 pairs (BTC, ETH, BNB, XRP, ADA, LTC; max_open_trades 6). OOS has 111 trades, PF 1.62, +81.6%, +75.1% at 0.2%/side, max DD 24.9% (just under the 25% gate), OOS/IS Sharpe 0.77. It fails only the bootstrap gate: CI lower bound -0.19%, win rate 32%.
+  - Tripling the sample did not tighten the CI above 0. The mean trade is small relative to its spread: many small losers and a few large winners. The alts are highly correlated with BTC, so the 111 trades are not independent and the effective sample is smaller than it looks.
+  - OOS buy-and-hold of the same 6 pairs (equal weight) was +151.7%; the strategy made about half of that, with drawdown around 25%.
+  - **Decision: stop the TsMomentum family.** Five OOS looks (V1, V2 default 2 pairs, V2 hyperopt, V2 default 6 pairs) all fail the same gate, and none beats buy-and-hold.
+
+## 20261019-134013_TurtleRegimeV1 — TurtleRegimeV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H4 on 6 pairs: default-param TurtleRegimeV1 breakout gets 30+ OOS trades and keeps PF above 1.1 with bootstrap CI lower bound above 0
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261019-134013_TurtleRegimeV1/summary.md](runs/20261019-134013_TurtleRegimeV1/summary.md)
+- Failed gates:
+  - oos_bootstrap_mean_trade_ci_lower: -0.005165127047245759 not > 0.0
+- Analysis (why it failed, what to try or never retry):
+  - On 6 pairs the sample problem from `20261019-122649_TurtleRegimeV1` is gone: 71 OOS trades, PF 2.16, +103.0%, +98.6% at 0.2%/side, max DD 21.6%, OOS/IS Sharpe 0.68. It fails only the bootstrap gate: CI lower bound -0.52%, win rate 34%.
+  - Same pattern as TsMomentum: a high PF from a few large breakout winners, but a per-trade distribution too skewed for the mean-trade CI to clear 0. OOS buy-and-hold (6 pairs, equal weight) was +151.7%.
+  - **Decision: no hyperopt.** The failure is the distribution shape, not the parameters. Long-only 4h trend rules on these pairs so far behave like reduced-exposure beta: lower drawdown than holding, lower return, and no statistically separable per-trade edge.
