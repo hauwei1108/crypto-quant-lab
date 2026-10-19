@@ -43,7 +43,8 @@
 
 ```
 workflow_dispatch（只限 main 分支；GitHub Environment "aws-research"，需指定審核人）
-  └─ OIDC token  sub = repo:hauwei1108/crypto-quant-lab:environment:aws-research
+  └─ OIDC token  sub = repo:hauwei1108@56538181/crypto-quant-lab@1425305902:environment:aws-research
+                 （GitHub 新格式，含 owner/repo 數字 id；舊格式 repo:hauwei1108/crypto-quant-lab:environment:aws-research 也接受）
       └─ sts:AssumeRoleWithWebIdentity → IAM 角色 cql-github-research（最長 6 小時，配合 SSM 的 6 小時上限）
           ├─ ssm:SendCommand   只能用文件 CQL-Research，只能對 instance i-0505322df6b72ab44
           ├─ ssm:GetCommandInvocation / List*（唯讀）
