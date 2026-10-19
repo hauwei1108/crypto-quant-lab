@@ -11,7 +11,7 @@ description: Add a new Freqtrade strategy or a new version of an existing one in
 - **Changing entry/exit/risk logic of an existing version is forbidden.** Copy to a new major version instead. Earlier runs must stay reproducible from their recorded sha256.
 - Only cosmetic edits (comments, formatting) on an existing file; bump the patch in `version()` and note it in MEMORY.md.
 - Never touch `paper/` (the frozen paper-trading copy).
-- Long-only spot: `can_short = False`, `INTERFACE_VERSION = 3`, timeframe `1h` (tests assert this; changing timeframe needs `research/splits.json` timeframes + MEMORY note).
+- Long-only spot: `can_short = False`, `INTERFACE_VERSION = 3`, timeframe `1h` or `4h` (tests assert it is one of the timeframes downloaded per `research/splits.json`; adding another needs `splits.json` timeframes, the test list, and a MEMORY note). On 4h keep `startup_candle_count` ≤ 300: data starts 2019-11-01, only ~366 4h candles exist before the IS start.
 - `stoploss` between -0.25 and 0, market orders (config uses `price_side: other`).
 - No lookahead: rolling windows on past candles only (`.shift(1)` for channels), never `shift(-n)`, never `iloc[-1]`-style whole-frame stats. `tests/test_strategies.py` checks every signal candle by truncation.
 - Hyperopt parameters: only `buy` / `sell` spaces with narrow, meaningful ranges; precompute indicators for every value in `param.range` inside `populate_indicators`.

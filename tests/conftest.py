@@ -40,13 +40,23 @@ def synthetic_datadir(tmp_path_factory) -> Path:
             "2024-01-01",
             "--days",
             "200",
+            "--timeframes",
+            "1h",
+            "4h",
         ],
         check=True,
     )
     return datadir
 
 
-STRATEGIES = ["EmaTrendV1", "BollingerMeanReversionV1", "DonchianBreakoutV1"]
+STRATEGIES = [
+    "EmaTrendV1",
+    "BollingerMeanReversionV1",
+    "DonchianBreakoutV1",
+    "TurtleRegimeV1",
+    "TrendPullbackV1",
+    "TsMomentumV1",
+]
 
 
 def load_strategy(name: str):

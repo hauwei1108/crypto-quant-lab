@@ -17,9 +17,17 @@ def _analyze(strategy, df):
     return df
 
 
+ALLOWED_TIMEFRAMES = {"1h", "4h"}  # must match research/splits.json "timeframes"
+
+
+# Seed per timeframe: the 4h series with seed 7 is almost all downtrend (no
+# signals for trend-filtered strategies); seed 1 has both up and down regimes.
+SYNTHETIC_SEED = {"1h": 7, "4h": 1}
+
+
 @pytest.fixture(scope="module")
-def candles():
-    return make_ohlcv("2024-01-01", 1500, "1h", 40000.0, seed=7)
+def candles_by_tf():
+    return {tf: make_ohlcv("2024-01-01", 1500, tf, 40000.0, seed=SYNTHETIC_SEED[tf]) for tf in SYNTHETIC_SEED}
 
 
 def test_every_strategy_file_is_listed():
@@ -32,27 +40,29 @@ def test_strategy_contract(name):
     s = load_strategy(name)
     assert s.INTERFACE_VERSION == 3
     assert s.can_short is False, "spot research is long-only"
-    assert s.timeframe == "1h"
+    assert s.timeframe in ALLOWED_TIMEFRAMES, "timeframe must be one downloaded in splits.json"
     assert -0.25 <= s.stoploss < 0, "stoploss must be set and bounded"
     assert s.version() and s.version().count(".") == 2, "version() must return semver"
     assert name.rstrip("0123456789").endswith("V"), "class name must carry its major version"
 
 
 @pytest.mark.parametrize("name", STRATEGIES)
-def test_strategy_generates_entries_and_exits(name, candles):
-    df = _analyze(load_strategy(name), candles)
+def test_strategy_generates_entries_and_exits(name, candles_by_tf):
+    strategy = load_strategy(name)
+    df = _analyze(strategy, candles_by_tf[strategy.timeframe])
     assert df["enter_long"].sum() > 0
     assert df["exit_long"].sum() > 0
 
 
 @pytest.mark.parametrize("name", STRATEGIES)
-def test_no_lookahead_by_truncation(name, candles):
+def test_no_lookahead_by_truncation(name, candles_by_tf):
     """Candle i must look identical whether or not candles after i exist.
 
     Checked at every signal candle (where a leak would matter) plus a few
     plain candles, across every indicator and signal column.
     """
     strategy = load_strategy(name)
+    candles = candles_by_tf[strategy.timeframe]
     full = _analyze(strategy, candles)
     signal_rows = full.index[(full["enter_long"] == 1) | (full["exit_long"] == 1)]
     rows = sorted(set(signal_rows[signal_rows >= strategy.startup_candle_count][:40]) | {600, 900, 1200})

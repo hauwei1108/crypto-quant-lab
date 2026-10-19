@@ -17,7 +17,7 @@ Last updated: 2026-10-19
 |---|---|---|
 | 交易所 / 市場 | Binance spot, USDT | `user_data/config.research.json` |
 | 標的 | BTC/USDT, ETH/USDT | `research/splits.json` |
-| 時間框架 | 1h（另下載 4h 備用） | strategies, `splits.json` |
+| 時間框架 | 1h、4h（依策略 `timeframe`） | strategies, `splits.json` |
 | In-sample | 2020-01-01 → 2023-07-01 | `splits.json` |
 | Out-of-sample | 2023-07-01 → 2025-07-01 | `splits.json` |
 | Holdout（保留） | 2025-07-01 → 2026-10-01 | `splits.json` |
@@ -38,6 +38,9 @@ Last updated: 2026-10-19
 | H1 | BTC/ETH 1h 的 EMA 快慢線交叉 + EMA200 趨勢過濾，在 0.2%/邊成本下 OOS PF ≥ 1.1 | EmaTrendV1 | **否定**（`20261019-094754_EmaTrendV1`，預設參數 FAIL；不對 V1 跑 hyperopt） |
 | H2 | 1h 收盤跌破布林下軌且 RSI 超賣後回歸中軌，扣成本後期望值為正 | BollingerMeanReversionV1 | 待 EC2 執行 |
 | H3 | 1h 收盤突破前 N 根高點且量能放大，後續趨勢足以覆蓋成本 | DonchianBreakoutV1 | 待 EC2 執行 |
+| H4 | 4h 收盤突破前 20 天高點且價格在約 50 天 EMA 之上，以 10 天低點出場；交易少、單筆大，0.2%/邊成本下 OOS PF ≥ 1.1 | TurtleRegimeV1 | 待 EC2 執行 |
+| H5 | 4h 上升趨勢中（收盤 > 50 天 SMA 且 25 天 SMA > 50 天 SMA）RSI(14) < 35 的回檔，回升到 RSI 65 的機率足以覆蓋成本 | TrendPullbackV1 | 待 EC2 執行 |
+| H6 | 4h 時間序列動能：30 天報酬 > 0 且價格 > 50 天 SMA 時持有、動能轉負出場，在 0.2%/邊成本下 OOS PF ≥ 1.1 且回撤小於買入持有 | TsMomentumV1 | 待 EC2 執行 |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -48,6 +51,8 @@ Last updated: 2026-10-19
 - 2026-10-19：滑價不單獨建模，以 0.2%/邊壓力手續費代替；未來若改 limit 單需重新評估。
 - 2026-10-19：EmaTrendV1 判定 dead end，不跑 hyperopt（IS 預設參數 p = 0.14，調參只會擬合雜訊）。趨勢類想法若要重試，須以新版本大幅降低交易頻率（例如 4h 或加 regime 過濾），另立假說。
 - 2026-10-19：同一設定先跑過一次 `20261019-094123_EmaTrendV1`（結果相同、FAIL），因 EC2 缺 `etc/artifacts-bucket` 未上傳 S3，紀錄只留在 EC2 `/opt/crypto-quant-lab/results/runs/`，未匯入 repo。正式紀錄以 `20261019-094754_EmaTrendV1` 為準。
+
+- 2026-10-19：開放 4h 時間框架（資料已下載）。H4–H6 都是 4h、交易頻率目標比 EmaTrendV1 低 3 倍以上，回應 EmaTrendV1 被手續費吃掉的失敗原因。市場狀態過濾用同一時間框架的長均線（4h 300 根 ≈ 50 天），不用 informative pair（測試尚未涵蓋）。社群調查摘要見 `research/COMMUNITY_NOTES.md`。三個策略都是自行實作，未複製第三方程式碼。
 
 ## 6. Holdout 使用紀錄
 
