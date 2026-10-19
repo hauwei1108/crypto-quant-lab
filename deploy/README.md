@@ -117,6 +117,13 @@ CQL-Research 文件（Command，schema 2.2）
    `pipeline` 完成後 workflow 會開一個 `research/<run_id>` PR，並自動觸發該分支的 CI（GITHUB_TOKEN 開的 PR 不會自動跑 CI，所以改用 `workflow_dispatch` 觸發）。
    需要 Settings → Actions → General → Workflow permissions 勾選 *Allow GitHub Actions to create and approve pull requests*。
 
+7. **入口腳本更新（self-update）：** 更新 `deploy/ec2/cql-ssm-entry.sh` 並合併到 `main` 後，執行 `research-on-ec2`、`action=self-update`。SSM 文件會：
+   - 確認該 commit 已在 `origin/main` 上；
+   - 把 checkout 裡被本機修改的檔案先 stash（之後用 `git stash list` 找得回來）；
+   - 從該 commit 以 root 安裝入口腳本。
+
+   這個動作在 2026-10-19 經擁有者同意加入，代價是「合併到 main 的程式碼可以更新 EC2 上以 root 執行的入口腳本」，範圍只限 `/opt/crypto-quant-lab`。
+
 **回滾：** 刪除 CloudFormation stack（S3 bucket 會保留），再刪除 `/opt/crypto-quant-lab`。這兩個動作都不會影響 `/opt/freqtrade` 或 AI Quant Lab。
 
 ## 5. Paper Trading 部署（人工操作，不在自動化範圍內）

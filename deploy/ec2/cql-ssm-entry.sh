@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# CQL-Research SSM entry point (SPEC — install manually, never auto-updated).
+# CQL-Research SSM entry point. Installed by the CQL-Research SSM document's
+# `self-update` action from a commit on origin/main (first install by hand):
 #
 #   sudo install -o root -g root -m 0755 deploy/ec2/cql-ssm-entry.sh \
 #        /opt/crypto-quant-lab/bin/cql-ssm-entry
