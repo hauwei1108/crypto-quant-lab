@@ -1,0 +1,118 @@
+"""End-to-end test of scripts/research.py (local runner, synthetic data, stubbed markets).
+
+Writes into a temp research dir, never into the repo's research/ records.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+import pytest
+from conftest import REPO_ROOT, STRATEGY_DIR
+
+
+@pytest.fixture
+def workspace(tmp_path, synthetic_datadir):
+    ud = tmp_path / "ud"
+    shutil.copytree(synthetic_datadir, ud / "data" / "binance")
+    strategies = tmp_path / "strategies"
+    strategies.mkdir()
+    shutil.copy(STRATEGY_DIR / "EmaTrendV1.py", strategies)
+    research = tmp_path / "research"
+    (research / "runs").mkdir(parents=True)
+
+    splits = json.loads((REPO_ROOT / "research" / "splits.json").read_text())
+    splits["splits"] = {
+        "in_sample": "20240115-20240501",
+        "out_of_sample": "20240501-20240719",
+        "holdout": "20240719-",
+    }
+    (research / "splits.json").write_text(json.dumps(splits))
+    gates = json.loads((REPO_ROOT / "research" / "validation_gates.json").read_text())
+    gates.update(oos_min_trades=5, bootstrap_samples=500)
+    (research / "gates.json").write_text(json.dumps(gates))
+    (research / "FAILED_STRATEGIES.md").write_text("# Failed\n")
+
+    env = dict(
+        os.environ,
+        CQL_RUNNER="local",
+        CQL_FREQTRADE_CMD=f"{sys.executable} {REPO_ROOT / 'tests' / 'offline_freqtrade.py'}",
+        CQL_USERDIR=str(ud),
+        CQL_STRATEGY_PATH=str(strategies),
+        CQL_SPLITS=str(research / "splits.json"),
+        CQL_GATES=str(research / "gates.json"),
+        CQL_RESEARCH_DIR=str(research),
+    )
+    return {"env": env, "research": research, "strategies": strategies}
+
+
+def _research(ws, *args):
+    return subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts" / "research.py"), *args],
+        env=ws["env"], cwd=REPO_ROOT, capture_output=True, text=True, timeout=900,
+    )  # fmt: skip
+
+
+def test_pipeline_records_complete_run(workspace):
+    proc = _research(workspace, "pipeline", "EmaTrendV1", "--epochs", "10", "--hypothesis", "ci smoke")
+    assert proc.returncode in (0, 1), proc.stdout[-3000:] + proc.stderr[-3000:]
+
+    runs = list((workspace["research"] / "runs").glob("*_EmaTrendV1"))
+    assert len(runs) == 1
+    rec = json.loads((runs[0] / "run.json").read_text())
+    assert rec["verdict"] in ("PASS", "FAIL")
+    assert set(rec["stages"]) == {"is_default", "is_optimized", "oos", "oos_stress"}
+    assert rec["stages"]["oos_stress"]["fee"] == 0.002
+    assert rec["strategy"]["version"] == "1.0.0" and len(rec["strategy"]["sha256"]) == 64
+    assert rec["environment"]["freqtrade_version"]
+    assert rec["hyperopt"]["epochs"] == 10
+    assert (runs[0] / "params.json").is_file() and rec["params"]["strategy_name"] == "EmaTrendV1"
+    assert all(f["exists"] for f in rec["data"]["files"])
+    assert len(rec["validation"]["gates"]) == 7
+    assert (runs[0] / "summary.md").is_file()
+    assert rec["run_id"] in (workspace["research"] / "RUNS.md").read_text()
+    assert not (workspace["strategies"] / "EmaTrendV1.json").exists(), "params file must not linger"
+    if rec["verdict"] == "FAIL":
+        assert rec["run_id"] in (workspace["research"] / "FAILED_STRATEGIES.md").read_text()
+
+
+def test_holdout_requires_confirmation(workspace):
+    proc = _research(workspace, "backtest", "EmaTrendV1", "--split", "holdout")
+    assert proc.returncode == 2
+    assert not list((workspace["research"] / "runs").iterdir())
+
+
+def test_missing_data_is_not_verified(workspace):
+    shutil.rmtree(workspace["env"]["CQL_USERDIR"] + "/data")
+    proc = _research(workspace, "pipeline", "EmaTrendV1", "--no-hyperopt")
+    assert proc.returncode == 2
+    (run,) = (workspace["research"] / "runs").iterdir()
+    rec = json.loads((run / "run.json").read_text())
+    assert rec["verdict"] == "NOT VERIFIED" and rec["failure_reasons"]
+
+
+def test_invalid_strategy_name_rejected(workspace):
+    proc = _research(workspace, "pipeline", "../../etc/passwd")
+    assert proc.returncode != 0
+    assert not list((workspace["research"] / "runs").iterdir())
+
+
+def test_import_run(workspace, tmp_path):
+    proc = _research(workspace, "pipeline", "EmaTrendV1", "--no-hyperopt")
+    assert proc.returncode in (0, 1), proc.stdout[-3000:] + proc.stderr[-3000:]
+    run_id = proc.stdout.strip().splitlines()[-1].removeprefix("CQL_RUN_ID=")
+    src = workspace["research"] / "runs" / run_id
+    assert src.is_dir()
+
+    # Simulate a second checkout (e.g. the GitHub runner) importing the EC2 run.
+    other = tmp_path / "other_research"
+    (other / "runs").mkdir(parents=True)
+    (other / "FAILED_STRATEGIES.md").write_text("# Failed\n")
+    env = dict(workspace["env"], CQL_RESEARCH_DIR=str(other))
+    ws = dict(workspace, env=env)
+    assert _research(ws, "import-run", str(src)).returncode == 0
+    assert (other / "runs" / run_id / "run.json").is_file()
+    assert run_id in (other / "RUNS.md").read_text()
+    assert _research(ws, "import-run", str(src)).returncode != 0, "double import must be refused"

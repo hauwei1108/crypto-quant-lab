@@ -1,0 +1,90 @@
+# crypto-quant-lab — Claude Code 工作指南
+
+Freqtrade 加密貨幣量化**研究**專案。目標是可重複、可稽核的研究流程：
+資料下載 → 回測 → Hyperopt（樣本內）→ 樣本外驗證 → 統計 gate → 研究紀錄。
+本專案**只做 Dry-run / Paper Trading**，永遠不做實盤。
+
+## 絕對規則（違反任何一條都必須停止並回報）
+
+1. **永遠 Dry-run**：所有 config `dry_run: true`、`trading_mode: spot`。不得啟用 Live Trading，不得加入真實交易所 API Key。
+2. **不提交機密**：密碼、Token、JWT、API Key、`.env` 一律不進 git。需要時用環境變數 `FREQTRADE__...` 在 EC2 上注入。
+3. **不修改 Freqtrade 核心**：只用官方 Docker image `freqtradeorg/freqtrade:2026.9`（CI 用 `freqtrade==2026.9`）。不 fork、不 patch、不 monkeypatch（`tests/offline_markets.py` 僅限測試）。
+4. **不碰 AI Quant Lab**：EC2 上只能動 `/opt/crypto-quant-lab`。不得執行影響其他容器的指令（`docker system prune`、`docker stop $(docker ps -q)`、對其他 compose project 的 `down/restart`）。
+5. **不修改 Paper Trading 策略**：`paper/` 目錄（含 `PAPER_LOCK.json`）只有人類可以修改。AI 不得編輯、不得部署到 `/opt/freqtrade`。
+6. **不直接推 main**：一律開分支（`claude/<topic>`）→ PR → CI 通過 → 人類 merge。
+7. **FreqUI 8081 不對外**：compose 的 `ports` 只能綁 `127.0.0.1`。對外只走 Cloudflare Tunnel + Access。
+8. **誠實標示結果**：每項測試/驗證結果必須標示 **PASS / FAIL / NOT VERIFIED**。沒實際跑過的就是 NOT VERIFIED。合成資料的 smoke test 不是研究證據。未取得 AWS 授權並實際執行前，不得宣稱已部署或已完成雲端回測。
+9. **Holdout 不可隨意使用**：`holdout` 區間只在提議升級 Paper 策略時使用，需 `--confirm-holdout` 並寫入 `research/MEMORY.md` 的 Holdout 使用紀錄。
+
+## 專案結構
+
+```
+CLAUDE.md                     本檔
+docker-compose.research.yml   研究用 one-shot 容器（project: cql-research，無 port，1.5 GiB / 1 CPU 上限）
+user_data/
+  config.research.json        研究 config（dry-run、spot、Binance、USDT、BTC/USDT + ETH/USDT、無 key）
+  strategies/<Name>V<n>.py    策略；檔名 = 類別名；version() 回傳 semver
+scripts/
+  research.py                 研究 CLI（download / pipeline / backtest / index），只用標準函式庫
+  check_safety.py             安全檢查（CI 與每次研究前自動執行）
+  make_synthetic_data.py      CI 用合成行情
+research/
+  MEMORY.md                   研究記憶：已確認事實、假說、決策、holdout 紀錄  ← 每次研究前必讀
+  FAILED_STRATEGIES.md        失敗策略與原因（自動追加 + 人工分析）
+  RUNS.md                     所有 run 的索引（自動產生）
+  runs/<run_id>/              每次 run 的 run.json、summary.md、params.json
+  splits.json                 固定的資料期間（IS / OOS / holdout）與交易成本
+  validation_gates.json       樣本外驗證門檻
+paper/                        凍結的 Paper Trading 策略（僅人類修改）
+deploy/                       AWS OIDC + SSM 部署規格（尚未啟用）
+tests/                        pytest：策略契約、lookahead、smoke backtest、pipeline e2e、安全檢查
+```
+
+## 常用指令
+
+```bash
+# 本機 / CI（需 pip install -r requirements-dev.txt）
+python scripts/check_safety.py
+pytest
+ruff check .
+
+# EC2（/opt/crypto-quant-lab，官方 Docker image）
+python3 scripts/research.py download
+python3 scripts/research.py pipeline EmaTrendV1 --hypothesis "..." [--epochs 200] [--no-hyperopt]
+python3 scripts/research.py backtest EmaTrendV1 --split out_of_sample --params research/runs/<id>/params.json
+python3 scripts/research.py index
+```
+
+`research.py` 結束碼：0 = PASS、1 = FAIL、2 = NOT VERIFIED。
+
+## 環境限制（重要）
+
+- **Claude Code Cloud 沙箱與 GitHub Actions 無法連線 Binance**（api.binance.com 被擋 / 美國 IP 回 451）。
+  因此真實行情下載與真實回測**只能在 EC2（ap-east-2）執行**。在沙箱或 CI 內只能跑合成資料 smoke test。
+- 在 Claude Code Cloud 中，研究結果只能來自 EC2 產生、並以 PR 提交回來的 `research/runs/*`。不得自行捏造或推估回測數字。
+- EC2 是 t4g.medium（4 GiB），與 AI Quant Lab 共用：hyperopt 預設 `-j 1`，一次只跑一個研究容器。
+
+## 研究工作流程
+
+使用專案 Skills（`.claude/skills/`）：
+
+- `research-run`：執行或規劃一次完整研究（pipeline）並解讀結果
+- `new-strategy`：新增策略或策略新版本
+- `research-memory`：讀寫研究記憶、記錄失敗原因
+
+核心原則：
+
+- 先讀 `research/MEMORY.md` 與 `research/FAILED_STRATEGIES.md`，不要重複已失敗的方向。
+- 每次 run 都要有 `--hypothesis`。
+- **策略邏輯一改就是新版本**：新類別/新檔案（`EmaTrendV2`），不要修改已有研究紀錄的版本。只改註解/格式可以 bump patch 版本。
+- 不准為了讓結果 PASS 而放寬 `validation_gates.json` 或改 `splits.json`；若真的需要，先在 MEMORY.md 寫明理由並由人類在 PR 中同意。
+- Hyperopt 只在 in-sample 跑；OOS 只用來驗證，不可回頭依 OOS 結果調參後再宣稱 OOS PASS（那等於把 OOS 變成 IS）。
+
+## 回報格式
+
+完成工作時列出：
+
+| 項目 | 結果 | 證據 |
+|---|---|---|
+| 例：pytest | PASS | 36 passed（本機 / CI run 連結） |
+| 例：EC2 真實回測 | NOT VERIFIED | 尚未取得 AWS 授權 |

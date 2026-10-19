@@ -1,0 +1,11 @@
+{
+    "_comment": "Frozen paper-trading (dry-run) strategy. Only a human edits this file, via a PR that cites a PASS run and its holdout check. AI agents must never modify paper/.",
+    "strategy": null,
+    "version": null,
+    "sha256": null,
+    "params_sha256": null,
+    "source_run_id": null,
+    "holdout_run_id": null,
+    "approved_by": null,
+    "approved_at": null
+}
