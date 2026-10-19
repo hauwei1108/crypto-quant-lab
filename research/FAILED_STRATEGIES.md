@@ -22,3 +22,14 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Exits are almost all `exit_signal` (258/262 OOS); the 8% stoploss rarely triggers, so drawdown (26.4%) comes from many small cross-down losses during chop, not from single crashes.
   - Per pair OOS: ETH +7.3%, BTC −0.05% at base fee; both negative under stress.
   - **Decision: dead end** for EmaTrendV1 on 1h. Do not run hyperopt on V1 to rescue it: the default-parameter IS edge is not significant (p = 0.14), so tuning would mostly fit noise. A trend idea is only worth retrying as a new version that cuts trade count by ~3× or more (e.g. 4h timeframe, or a regime/ADX filter) so that fees are a small share of the average trade; that is a new hypothesis, not a fix of V1.
+
+## 20261019-122649_TurtleRegimeV1 — TurtleRegimeV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H4 baseline: 4h close above prior 20-day high with close above 50-day EMA, exit on 10-day low, default params, OOS PF at least 1.1 at 0.2% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261019-122649_TurtleRegimeV1/summary.md](runs/20261019-122649_TurtleRegimeV1/summary.md)
+- Failed gates:
+  - oos_min_trades: 24 not >= 30
+  - oos_bootstrap_mean_trade_ci_lower: -0.012362834776051 not > 0.0
+- Analysis (why it failed, what to try or never retry): _pending_
