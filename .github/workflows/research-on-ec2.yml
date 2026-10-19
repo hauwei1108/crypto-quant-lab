@@ -122,7 +122,13 @@ jobs:
           echo "status=$status" >> "$GITHUB_OUTPUT"
           run_id=$(sed -n 's/^CQL_RUN_ID=//p' ssm-stdout.txt | tail -n1)
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          [ "$status" = Success ] || { echo "SSM status: $status"; exit 1; }
+          if [ "$status" != Success ]; then
+            echo "SSM status: $status"
+            echo "--- SSM stderr (last 60 lines) ---"
+            aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" \
+              --query '[ResponseCode, StandardErrorContent]' --output text | tail -n 60
+            exit 1
+          fi
 
       - name: Import run record and open PR
         if: inputs.action == 'pipeline' && steps.wait.outputs.run_id != ''
