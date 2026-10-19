@@ -10,7 +10,8 @@ Last updated: 2026-10-19
 - 第一個真實資料結果：EmaTrendV1 預設參數 **FAIL**（`20261019-094754_EmaTrendV1`）。
 - 4h 第一輪（H4–H6）全部 FAIL，但 TsMomentumV1 只差 bootstrap gate，TurtleRegimeV1 只是樣本不足（見第 3 節）。
 - 擴大到 6 個交易對後，TsMomentumV2、TurtleRegimeV1、CsMomentumV1（強弱輪動）交易數都夠，但都只差 bootstrap gate，OOS 報酬都低於買入持有。下一步跑尚未測過的 1h 均值回歸（H2）與突破（H3）。
-- BollingerMeanReversionV1、DonchianBreakoutV1 仍只在合成資料上通過契約、lookahead 與 smoke backtest 測試。
+- BollingerMeanReversionV1（1h 均值回歸）在真實資料 IS、OOS 都虧損，否定。DonchianBreakoutV1（1h 突破）OOS +37.5%，同樣只差 bootstrap gate。
+- 至今 9 個策略全部 FAIL，沒有一個 OOS 跑贏 6 對買入持有（+151.7%）。所有「只差 bootstrap」的策略都是同一形狀：勝率約 1/3、靠少數大單。下一步方向待人類決定（見第 5 節）。
 - Paper Trading：尚未指定策略（`paper/PAPER_LOCK.json` 為空）。
 
 ## 2. 固定研究設定
@@ -42,6 +43,8 @@ Last updated: 2026-10-19
 - TurtleRegimeV1 預設參數（6 對）：71 筆，PF 2.16，+103.0%，壓力手續費下 +98.6%，max DD 21.6%，bootstrap 下界 −0.52%，FAIL。`20261019-134013_TurtleRegimeV1`
 - 4h 多頭趨勢策略的共同模式：PF 高、勝率約 1/3、靠少數大單，每筆報酬分佈太偏，交易數變 3 倍後 bootstrap 下界仍 < 0；OOS 報酬都低於買入持有，回撤較小。alt 與 BTC 高度相關，交易並不獨立。`20261019-132931_TsMomentumV2`、`20261019-134013_TurtleRegimeV1`
 - CsMomentumV1 預設參數（6 對輪動）：OOS 193 筆，PF 1.68，+60.9%，壓力手續費下 +51.2%，max DD 18.2%，OOS Sharpe 0.46（目前最高），bootstrap CI [−0.24%, +4.85%]，勝率 29%，FAIL。同期買入持有 +151.7%。`20261019-135640_CsMomentumV1`
+- BollingerMeanReversionV1 預設參數（1h，6 對）IS 和 OOS 都虧損：IS −75.8%（PF 0.70，max DD 78%），OOS −21.5%（PF 0.89），壓力手續費下 −41.1%。勝率 55–58%，但虧損單比獲利單大。`20261019-140255_BollingerMeanReversionV1`
+- DonchianBreakoutV1 預設參數（1h，6 對）OOS +37.5%（666 筆，PF 1.18，max DD 21.4%，勝率 34%，Sharpe 0.62），壓力手續費下 +10.7%；只差 bootstrap（CI 下界 −0.19%）。IS +146.6%，PF 1.11，max DD 64%。`20261019-141343_DonchianBreakoutV1`
 - 改用 4h 後，三個策略的手續費都不再是主因：壓力費用只讓 OOS 報酬少 4 到 16 個百分點，EmaTrendV1 是 24 個百分點。`20261019-122649_TurtleRegimeV1`、`20261019-123036_TsMomentumV1`
 
 ## 4. 假說佇列
@@ -49,8 +52,8 @@ Last updated: 2026-10-19
 | ID | 假說 | 策略 | 狀態 |
 |---|---|---|---|
 | H1 | BTC/ETH 1h 的 EMA 快慢線交叉 + EMA200 趨勢過濾，在 0.2%/邊成本下 OOS PF ≥ 1.1 | EmaTrendV1 | **否定**（`20261019-094754_EmaTrendV1`，預設參數 FAIL；不對 V1 跑 hyperopt） |
-| H2 | 1h 收盤跌破布林下軌且 RSI 超賣後回歸中軌，扣成本後期望值為正 | BollingerMeanReversionV1 | 待 EC2 執行 |
-| H3 | 1h 收盤突破前 N 根高點且量能放大，後續趨勢足以覆蓋成本 | DonchianBreakoutV1 | 待 EC2 執行 |
+| H2 | 1h 收盤跌破布林下軌且 RSI 超賣後回歸中軌，扣成本後期望值為正 | BollingerMeanReversionV1 | **否定**（`20261019-140255_BollingerMeanReversionV1`，IS −75.8%、OOS −21.5%） |
+| H3 | 1h 收盤突破前 N 根高點且量能放大，後續趨勢足以覆蓋成本 | DonchianBreakoutV1 | **FAIL**：666 筆，只差 bootstrap（`20261019-141343_DonchianBreakoutV1`，下界 −0.19%）；不依 OOS 調參 |
 | H4 | 4h 收盤突破前 20 天高點且價格在約 50 天 EMA 之上，以 10 天低點出場；交易少、單筆大，0.2%/邊成本下 OOS PF ≥ 1.1 | TurtleRegimeV1 | **FAIL**：6 對 71 筆仍差 bootstrap（`20261019-134013_TurtleRegimeV1`，下界 −0.52%）；不調參 |
 | H5 | 4h 上升趨勢中（收盤 > 50 天 SMA 且 25 天 SMA > 50 天 SMA）RSI(14) < 35 的回檔，回升到 RSI 65 的機率足以覆蓋成本 | TrendPullbackV1 | **否定**（`20261019-122817_TrendPullbackV1`，IS 無優勢） |
 | H6 | 4h 時間序列動能：30 天報酬 > 0 且價格 > 50 天 SMA 時持有、動能轉負出場，在 0.2%/邊成本下 OOS PF ≥ 1.1 且回撤小於買入持有 | TsMomentumV1 | **FAIL：只差 bootstrap**（`20261019-123036_TsMomentumV1`，CI 下界 −0.37%）；值得做 V2（加遲滯） |
@@ -77,6 +80,7 @@ Last updated: 2026-10-19
 - 2026-10-19：**人類在 thread 決策卡同意**把交易對從 BTC、ETH 擴大為 BTC、ETH、BNB、XRP、ADA、LTC（皆在 2019-11 前於 Binance 有 USDT 交易對，資料涵蓋整個 IS）。理由：TsMomentumV2 兩次都卡在樣本數，兩個交易對的 OOS 交易約 30 筆，無法判定優勢。SOL 2020-08 才上市，不納入。max_open_trades 同步從 2 改為 6，讓每個交易對都能同時持倉（等權），否則多數訊號會因倉位已滿被跳過。期間、手續費、gate 都沒變。**此後的 run 不能和之前的 run 直接比較**。下一步：用預設參數重跑 TsMomentumV2 與 TurtleRegimeV1。注意：新交易對大多是 alt，和 BTC 高度相關，交易不完全獨立。
 - 2026-10-19：6 對結果出來後，停止 TsMomentum 系列與 TurtleRegime 調參。理由：失敗原因是每筆報酬分佈的形狀（勝率 1/3、靠少數大單），不是參數；而且沒有一個 OOS 跑贏買入持有。下一個方向需要和趨勢不同的報酬來源（例如 6 個交易對之間的相對強弱輪動），另立假說。
 - 2026-10-19：開放策略透過 DataProvider 讀同一 whitelist、同一時間框架的其他交易對（依 `date` 對齊），用於橫截面排名；條件是 `tests/test_cross_sectional.py` 用假 DataProvider 驗證排名正確，且同時截斷所有交易對時沒有 lookahead。第一個使用者是 CsMomentumV1（H8）。
+- 2026-10-19：Bollinger（H2）否定、Donchian（H3）只差 bootstrap 之後，9 個策略全部 FAIL。long-only 趨勢/突破/輪動在這 6 對上都能賺錢但贏不了買入持有，單筆報酬分佈過寬，bootstrap 下界過不了 0。不放寬 gate；繼續在同一個 OOS 上試新想法會累積多重檢定。下一步方向（新想法類別、或由人類討論 gate 設計）交給人類決定。
 
 ## 6. Holdout 使用紀錄
 
