@@ -22,3 +22,15 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Exits are almost all `exit_signal` (258/262 OOS); the 8% stoploss rarely triggers, so drawdown (26.4%) comes from many small cross-down losses during chop, not from single crashes.
   - Per pair OOS: ETH +7.3%, BTC −0.05% at base fee; both negative under stress.
   - **Decision: dead end** for EmaTrendV1 on 1h. Do not run hyperopt on V1 to rescue it: the default-parameter IS edge is not significant (p = 0.14), so tuning would mostly fit noise. A trend idea is only worth retrying as a new version that cuts trade count by ~3× or more (e.g. 4h timeframe, or a regime/ADX filter) so that fees are a small share of the average trade; that is a new hypothesis, not a fix of V1.
+
+## 20261019-122817_TrendPullbackV1 — TrendPullbackV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H5 baseline: 4h RSI14 pullback below 35 inside uptrend (close and 25d SMA above 50d SMA), exit RSI above 65, default params, OOS PF at least 1.1 at 0.2% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261019-122817_TrendPullbackV1/summary.md](runs/20261019-122817_TrendPullbackV1/summary.md)
+- Failed gates:
+  - oos_profit_factor: 1.0931146435648804 not >= 1.1
+  - oos_max_drawdown_account: 0.26400975177030483 not <= 0.25
+  - oos_bootstrap_mean_trade_ci_lower: -0.018728718800494745 not > 0.0
+- Analysis (why it failed, what to try or never retry): _pending_
