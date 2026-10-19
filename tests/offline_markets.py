@@ -5,7 +5,7 @@ on US runners). Backtesting only needs market precision/limits from the
 exchange, so tests stub exactly that. Never use for research runs.
 """
 
-# Approximation of Binance spot filters for the two research pairs.
+# Approximation of Binance spot filters for the research pairs.
 OFFLINE_MARKETS = {
     "BTC/USDT": {
         "id": "BTCUSDT",
@@ -56,6 +56,42 @@ OFFLINE_MARKETS = {
         "info": {},
     },
 }
+
+
+def _spot_market(base: str, amount_step: float, price_step: float) -> dict:
+    return {
+        "id": f"{base}USDT",
+        "symbol": f"{base}/USDT",
+        "base": base,
+        "quote": "USDT",
+        "baseId": base,
+        "quoteId": "USDT",
+        "type": "spot",
+        "spot": True,
+        "margin": False,
+        "swap": False,
+        "future": False,
+        "option": False,
+        "contract": False,
+        "active": True,
+        "precision": {"amount": amount_step, "price": price_step},
+        "limits": {
+            "amount": {"min": amount_step, "max": 9000000.0},
+            "price": {"min": price_step, "max": 1000000.0},
+            "cost": {"min": 5.0, "max": None},
+            "leverage": {"min": None, "max": None},
+        },
+        "info": {},
+    }
+
+
+for _base, _amount, _price in (
+    ("BNB", 0.001, 0.01),
+    ("XRP", 0.1, 0.0001),
+    ("ADA", 0.1, 0.0001),
+    ("LTC", 0.001, 0.01),
+):
+    OFFLINE_MARKETS[f"{_base}/USDT"] = _spot_market(_base, _amount, _price)
 
 
 def offline_reload_markets(self, force: bool = False, *, load_leverage_tiers: bool = True):
