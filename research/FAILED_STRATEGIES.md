@@ -245,4 +245,21 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Record: [runs/20261020-074142_TsMomentumV3/summary.md](runs/20261020-074142_TsMomentumV3/summary.md)
 - Failed gates:
   - oos_bootstrap_daily_mean_ci_lower: -0.00019364301556632762 not > 0.0
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - Closest run so far: daily-mean CI lower bound −1.94 bp/day (mean +8.66 bp/day), daily Sharpe 1.61 vs 1.22 on 6 pairs (`20261020-063915_TsMomentumV3`). First strategy to beat buy-and-hold of its pool (OOS +81.7% vs +50.7%). Legacy per-trade gates PASS. 427 OOS trades, 208 days with booked P&L (6 pairs: 88).
+  - Block sensitivity of the lower bound (bp/day): block 1 +1.77, 5 −0.96, 10 −1.94, 20 −3.27. It passes only when days are treated as independent.
+  - Why the extra coins did not fix it: the profit is clustered in time, not in pairs. 2024H1 +450 and 2024H2 +320 USDT; 2023H2 +47, 2025H1 +4. Top 10 of 427 trades = 91% of profit. The 18 new coins (+538) move with the 6 old ones (+279) in the same alt rallies, so they add events in the same weeks, and a 10-day block bootstrap sees a handful of episodes, not 427 trades.
+  - **Decision: reject H14; do not tune on this OOS.** More long-only coins raise Sharpe but cannot add independent market episodes inside a fixed 2-year window.
+
+## 20261020-074339_TurtleRegimeV2 — TurtleRegimeV2 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H15: TurtleRegimeV2 unchanged on the 24-pair spot pool; control for H14 to separate the pool effect from the signal family
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261020-074339_TurtleRegimeV2/summary.md](runs/20261020-074339_TurtleRegimeV2/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -0.0001334767474307494 not > 0.0
+- Analysis (why it failed, what to try or never retry):
+  - Daily-mean CI lower bound −1.33 bp/day, the same as on 6 pairs (`20261020-063532_TurtleRegimeV2`, −1.33); daily Sharpe 1.32 vs 1.10; 274 trades, 117 P&L days (6 pairs: 49). Block 1 +0.43, 5 −1.03, 20 −2.36 bp/day.
+  - Same time clustering as H14: 2023H2 −54, 2024H1 +431, 2024H2 +354, 2025H1 −5 USDT; top 10 trades > 100% of profit.
+  - **Decision: reject H15.** Confirms H14: the pool effect is real for Sharpe in both signal families but does not move the significance gate.

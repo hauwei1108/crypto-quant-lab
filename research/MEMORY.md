@@ -15,6 +15,7 @@ Last updated: 2026-10-20
 - 2026-10-20 以每日權益曲線量尺重新打分 12 個 OOS run（`research/RESCORE.md`）：仍全部 FAIL，舊判定全部重現。排名大幅變動：4h 低頻策略升到前段（TsMomentumV2、TurtleRegimeV1），1h Donchian 掉到中段。最接近過關的是 `20261019-134013_TurtleRegimeV1`：只差日均報酬 CI 下界（−2.25 bp/天），日 Sharpe 1.05。
 - 2026-10-20 第 2 輪（H10–H12，4h 加波動率縮放、BTC 過濾）三個全部 FAIL，只差日均報酬 CI 下界。最接近的是 `20261020-063657_TurtleRegimeV3`（−1.02 bp/天）；日 Sharpe 最高的是 `20261020-063915_TsMomentumV3`（1.22）。瓶頸是有效樣本數：OOS 只有約 50–90 天有損益入帳，前 5 筆交易佔總獲利 100% 以上。
 - 2026-10-20 人類選擇改做期貨多空（1 倍、隔離保證金、仍是 dry-run）。第一個假說 H13 TsMomentumLsV1 FAIL：空頭一側 OOS 虧損，日 Sharpe 0.66，比現貨多頭版還差。
+- 2026-10-20 人類選擇擴大幣池（24 個現貨幣）。H14 TsMomentumV3、H15 TurtleRegimeV2 仍只差日均 CI 下界（−1.94、−1.33 bp/天）。日 Sharpe 升到 1.61、1.32，H14 首次贏過買入持有，但獲利集中在 2024 年的幾波 alt 行情，CI 推不過 0。
 - Paper Trading：尚未指定策略（`paper/PAPER_LOCK.json` 為空）。
 
 ## 2. 固定研究設定
@@ -77,8 +78,8 @@ Last updated: 2026-10-20
 | H11 | H10 再加 BTC 市場狀態過濾：BTC/USDT 收盤在約 50 天 SMA（4h 300 根）之上才新進場，出場不變；去掉逆大盤的 alt 突破，使日均報酬 CI 下界 > 0 | TurtleRegimeV3 | **FAIL**：只差日均 CI（`20261020-063657_TurtleRegimeV3`，−1.02 bp/天）；TurtleRegime 系列停止 |
 | H12 | TsMomentumV2 的進出場不變，加上與 H10 相同的波動率縮放；使日均報酬 CI 下界 > 0 | TsMomentumV3 | **FAIL**：只差日均 CI（`20261020-063915_TsMomentumV3`，−2.43 bp/天，日 Sharpe 1.22）；TsMomentum 系列停止 |
 | H13 | TsMomentumV3 的多頭規則加上鏡像空頭（30 天報酬 < −3% 且收盤 < 約 50 天 SMA 做空，回到 > +3% 回補），USDT-M 永續 1 倍、同樣波動率縮放；空頭期增加獨立的損益事件，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率） | TsMomentumLsV1 | **否定**：空頭一側 OOS 虧損，DD 29.9% 也超過門檻（`20261020-070520_TsMomentumLsV1`，CI 下界 −7.57 bp/天） |
-| H14 | TsMomentumV3 規則與參數不變（預設、不跑 hyperopt），幣池從 6 個擴大到 24 個（每對一槽）；獨立的進出場事件變多，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本） | TsMomentumV3 | 待測 |
-| H15 | TurtleRegimeV2 規則與參數不變（預設、不跑 hyperopt），同 H14 的 24 個幣池；對照 H14，區分「幣池」與「訊號家族」的效果 | TurtleRegimeV2 | 待測 |
+| H14 | TsMomentumV3 規則與參數不變（預設、不跑 hyperopt），幣池從 6 個擴大到 24 個（每對一槽）；獨立的進出場事件變多，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本） | TsMomentumV3 | **FAIL**：只差日均 CI（`20261020-074142_TsMomentumV3`，−1.94 bp/天，日 Sharpe 1.61，OOS +81.7% 首次贏過幣池買入持有 +50.7%） |
+| H15 | TurtleRegimeV2 規則與參數不變（預設、不跑 hyperopt），同 H14 的 24 個幣池；對照 H14，區分「幣池」與「訊號家族」的效果 | TurtleRegimeV2 | **FAIL**：只差日均 CI（`20261020-074339_TurtleRegimeV2`，−1.33 bp/天，和 6 對時相同；日 Sharpe 1.32） |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -139,6 +140,12 @@ Last updated: 2026-10-20
   - 每對一槽（max_open_trades = 交易對數）：維持「每個交易對各自依規則進出、不因倉位已滿跳過訊號」的語意，和 2026-10-19 從 2 對擴到 6 對時的做法一致。1000 USDT 下一槽約 41 USDT，波動率縮放後最低約 13 USDT，仍高於 Binance 最小下單 5 USDT。
   - H14、H15 用既有版本、預設參數（策略檔不變），只換幣池。兩者都是看過 6 對 OOS 後設計的，同一段 OOS 第 17、18 次，PASS 也須 holdout 確認。新加的 18 個幣大多是 2019 年的 alt，和 BTC 高度相關，交易不完全獨立。
   - **此後的現貨 run 不能和之前的 run 直接比較**（`run.json` 的 `data.pairs` 有記錄各自的幣池）。
+
+- 2026-10-20：H14、H15 都 FAIL（見 FAILED_STRATEGIES.md）。
+  - 擴大幣池讓日 Sharpe 明顯上升（TsMomentumV3 1.22 → 1.61、TurtleRegimeV2 1.10 → 1.32），有損益的日子從 88 / 49 天增加到 208 / 117 天，但日均 CI 下界幾乎沒動（−2.43 → −1.94、−1.33 → −1.33 bp/天）。
+  - 原因：獲利集中在時間上。H14 的 OOS 獲利幾乎全在 2024 年（2024H1 +450、2024H2 +320 USDT；2023H2 +47、2025H1 +4），前 10 筆交易佔 91%。新加的 18 個幣和原本 6 個幣在同一波 alt 行情裡一起賺，10 天區塊的 bootstrap 看到的是少數幾段行情，不是幾百筆交易。只有把每天當獨立樣本（區塊 1 天）時下界才 > 0（+1.77 bp/天）。
+  - 結論：long-only 趨勢在固定 2 年 OOS 裡的獨立樣本是「行情段數」，加幣、改規則、調部位都加不出來。不再在現貨 long-only 趨勢上做新變體。同一段 OOS 已用 18 次。
+  - 下一步交給人類：（a）期貨多空中性橫截面輪動，報酬來自幣之間的強弱差，理論上不跟大盤行情同步，是唯一直接處理「時間集中」的方向；需要把期貨幣池也擴大（24 幣中有永續合約、且 2020 年初前上市的），PASS 也要用 holdout 確認；（b）停止這條研究線。
 
 ## 6. Holdout 使用紀錄
 
