@@ -1,6 +1,7 @@
 # 事先登記：H17 資金費率利差（FundingCarryLsV1）
 
-- 狀態：**事先登記**。本文件與策略檔在同一個 PR 進 main，之後才在 EC2 跑**唯一一次** pipeline。
+- 狀態：**事先登記**。結果（2026-10-20，事後補記，以下正文未改）：FAIL，落在第 5 節「FAIL 且 M1–M3 支持」，見 `20261020-094704_FundingCarryLsV1` 與 MEMORY.md。
+- 原狀態：本文件與策略檔在同一個 PR 進 main，之後才在 EC2 跑**唯一一次** pipeline。
 - 寫於 2026-10-20，在看到任何 H17 回測數字之前。策略檔 `user_data/strategies/FundingCarryLsV1.py` v1.0.0，sha256 會記在 run.json。
 - 規矩：只跑一次 `pipeline --no-hyperopt`；不調參、不跑 V2、不改 gate 或 `splits.json`、不用 holdout。結果不論 PASS/FAIL 都照本文件第 5 節判讀。
 
