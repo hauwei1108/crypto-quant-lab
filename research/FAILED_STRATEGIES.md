@@ -221,3 +221,14 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Sizing helped more here than on TurtleRegime: vs `20261019-132931_TsMomentumV2` (6 pairs) daily Sharpe 1.04 → 1.22 (highest so far), profit +81.6% → +106.7%, max DD 24.9% → 16.2%, CI lower −4.40 → −2.43 bp/day. Same 111 trades.
   - Still FAIL on the daily CI. Only 88 of 732 days carry P&L and the top 5 trades are 112% of profit. CI lower by block 1/5/10/20: −0.00 / −1.74 / −2.43 / −3.68 bp, so the result depends on how much cross-day dependence is assumed.
   - **Decision: stop the TsMomentum line** (5 OOS tests). Vol sizing stays as a building block.
+
+## 20261020-070520_TsMomentumLsV1 — TsMomentumLsV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H13: TsMomentumV3 long rule plus mirror short side on USDT-M perps 1x isolated; daily-mean block bootstrap CI lower bound above 0 at 0.15%/side plus funding
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261020-070520_TsMomentumLsV1/summary.md](runs/20261020-070520_TsMomentumLsV1/summary.md)
+- Failed gates:
+  - oos_max_drawdown_account: 0.298647576158109 not <= 0.25
+  - oos_bootstrap_daily_mean_ci_lower: -0.00078319901611964 not > 0.0
+- Analysis (why it failed, what to try or never retry): _pending_
