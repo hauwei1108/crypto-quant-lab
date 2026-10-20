@@ -1,0 +1,141 @@
+{
+  "run_id": "20261019-094754_EmaTrendV1",
+  "strategy": "EmaTrendV1",
+  "rescored_at_utc": "2026-10-20T05:57:54+00:00",
+  "git_commit": "728d0a7ba0d404ca4662b85ba30bf1795f3e4230",
+  "original": {
+    "verdict": "FAIL",
+    "failure_reasons": [
+      "oos_profit_factor: 1.0448951700516178 not >= 1.1",
+      "oos_max_drawdown_account: 0.2637192031781697 not <= 0.25",
+      "oos_stress_fee_profit_total: -0.17136285718 not > 0.0",
+      "oos_bootstrap_mean_trade_ci_lower: -0.0038400900162521624 not > 0.0",
+      "oos_to_is_sharpe_ratio: 0.2038738187954526 not >= 0.3"
+    ],
+    "bootstrap_mean_trade_ci95": [
+      -0.0038400900162521624,
+      0.0065871311006862245
+    ]
+  },
+  "gates_config": {
+    "_comment": "Out-of-sample gates. A run is PASS only if every gate passes. Loosening a gate must be justified in research/MEMORY.md. Since 2026-10-20 oos_bootstrap_mean_ci_lower applies to the mean DAILY return of the realized equity curve (stationary block bootstrap, mean block bootstrap_mean_block_days) and oos_to_is_sharpe_min_ratio to the annualized daily Sharpe; the per-trade versions are kept as legacy comparisons.",
+    "oos_min_trades": 30,
+    "oos_min_profit_total": 0.0,
+    "oos_min_profit_factor": 1.1,
+    "oos_max_drawdown_account": 0.25,
+    "oos_stress_min_profit_total": 0.0,
+    "oos_bootstrap_mean_ci_lower": 0.0,
+    "oos_to_is_sharpe_min_ratio": 0.3,
+    "bootstrap_samples": 10000,
+    "bootstrap_seed": 42,
+    "bootstrap_mean_block_days": 10
+  },
+  "status": "OK",
+  "sources": {
+    "is": "result zip (sha256 verified)",
+    "oos": "result zip (sha256 verified)",
+    "oos_stress": "result zip (sha256 verified)"
+  },
+  "verdict": "FAIL",
+  "failure_reasons": [
+    "oos_profit_factor: 1.0448951700516178 not >= 1.1",
+    "oos_max_drawdown_account: 0.2637192031781697 not <= 0.25",
+    "oos_stress_fee_profit_total: -0.17136285718 not > 0.0",
+    "oos_bootstrap_daily_mean_ci_lower: -0.0007966994421163643 not > 0.0",
+    "oos_to_is_daily_sharpe_ratio: 0.19867402621694916 not >= 0.3"
+  ],
+  "gates": [
+    {
+      "gate": "oos_min_trades",
+      "value": 262,
+      "op": ">=",
+      "threshold": 30,
+      "passed": true
+    },
+    {
+      "gate": "oos_profit_total",
+      "value": 0.07255182053,
+      "op": ">",
+      "threshold": 0.0,
+      "passed": true
+    },
+    {
+      "gate": "oos_profit_factor",
+      "value": 1.0448951700516178,
+      "op": ">=",
+      "threshold": 1.1,
+      "passed": false
+    },
+    {
+      "gate": "oos_max_drawdown_account",
+      "value": 0.2637192031781697,
+      "op": "<=",
+      "threshold": 0.25,
+      "passed": false
+    },
+    {
+      "gate": "oos_stress_fee_profit_total",
+      "value": -0.17136285718,
+      "op": ">",
+      "threshold": 0.0,
+      "passed": false
+    },
+    {
+      "gate": "oos_bootstrap_daily_mean_ci_lower",
+      "value": -0.0007966994421163643,
+      "op": ">",
+      "threshold": 0.0,
+      "passed": false
+    },
+    {
+      "gate": "oos_to_is_daily_sharpe_ratio",
+      "value": 0.19867402621694916,
+      "op": ">=",
+      "threshold": 0.3,
+      "passed": false
+    }
+  ],
+  "bootstrap_daily_mean_ci95": [
+    -0.0007966994421163643,
+    0.0012530067160909414
+  ],
+  "legacy": {
+    "verdict": "FAIL",
+    "gates": [
+      {
+        "gate": "oos_bootstrap_mean_trade_ci_lower",
+        "value": -0.0038400900162521624,
+        "op": ">",
+        "threshold": 0.0,
+        "passed": false
+      },
+      {
+        "gate": "oos_to_is_sharpe_ratio",
+        "value": 0.2038738187954526,
+        "op": ">=",
+        "threshold": 0.3,
+        "passed": false
+      }
+    ],
+    "bootstrap_mean_trade_ci95": [
+      -0.0038400900162521624,
+      0.0065871311006862245
+    ]
+  },
+  "reproduces_original_verdict": true,
+  "sharpe": {
+    "is_freqtrade": 0.4547138951567469,
+    "oos_freqtrade": 0.09270425826496105,
+    "is_daily": 1.3018723135030537,
+    "oos_daily": 0.25864821414402595
+  },
+  "oos_days": 732,
+  "block_ci_lower_sensitivity": {
+    "samples": 2000,
+    "by_mean_block_days": {
+      "1": -0.0006902602639589804,
+      "5": -0.000794296324247028,
+      "20": -0.0007533326633510363
+    }
+  }
+}

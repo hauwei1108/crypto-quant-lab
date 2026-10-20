@@ -1,6 +1,6 @@
 # Research Memory
 
-Last updated: 2026-10-19
+Last updated: 2026-10-20
 
 > 規則見 `.claude/skills/research-memory/SKILL.md`。事實必須引用 run_id；沒有 run_id 的都是假說。
 
@@ -12,6 +12,7 @@ Last updated: 2026-10-19
 - 擴大到 6 個交易對後，TsMomentumV2、TurtleRegimeV1、CsMomentumV1（強弱輪動）交易數都夠，但都只差 bootstrap gate，OOS 報酬都低於買入持有。下一步跑尚未測過的 1h 均值回歸（H2）與突破（H3）。
 - BollingerMeanReversionV1（1h 均值回歸）在真實資料 IS、OOS 都虧損，否定。DonchianBreakoutV1（1h 突破）OOS +37.5%，同樣只差 bootstrap gate。
 - 至今 9 個策略全部 FAIL，沒有一個 OOS 跑贏 6 對買入持有（+151.7%）。所有「只差 bootstrap」的策略都是同一形狀：勝率約 1/3、靠少數大單。人類已決定維持 gate 不變（見第 5 節 2026-10-20）。
+- 2026-10-20 以每日權益曲線量尺重新打分 12 個 OOS run（`research/RESCORE.md`）：仍全部 FAIL，舊判定全部重現。排名大幅變動：4h 低頻策略升到前段（TsMomentumV2、TurtleRegimeV1），1h Donchian 掉到中段。最接近過關的是 `20261019-134013_TurtleRegimeV1`：只差日均報酬 CI 下界（−2.25 bp/天），日 Sharpe 1.05。
 - Paper Trading：尚未指定策略（`paper/PAPER_LOCK.json` 為空）。
 
 ## 2. 固定研究設定
@@ -46,6 +47,8 @@ Last updated: 2026-10-19
 - BollingerMeanReversionV1 預設參數（1h，6 對）IS 和 OOS 都虧損：IS −75.8%（PF 0.70，max DD 78%），OOS −21.5%（PF 0.89），壓力手續費下 −41.1%。勝率 55–58%，但虧損單比獲利單大。`20261019-140255_BollingerMeanReversionV1`
 - DonchianBreakoutV1 預設參數（1h，6 對）OOS +37.5%（666 筆，PF 1.18，max DD 21.4%，勝率 34%，Sharpe 0.62），壓力手續費下 +10.7%；只差 bootstrap（CI 下界 −0.19%）。IS +146.6%，PF 1.11，max DD 64%。`20261019-141343_DonchianBreakoutV1`
 - DonchianBreakoutV2（V1 加波動率縮放，1h，6 對）OOS +45.7%（579 筆，PF 1.34，max DD 9.7%，Sharpe 0.80），壓力手續費下 +23.9%；bootstrap 下界 −0.18%，FAIL。和 V1 比：回撤 21.4% → 9.7%，Sharpe 0.62 → 0.80，per-trade CI 幾乎不變（如預期，部位大小不影響每筆報酬率）。IS max DD 64% → 30%。`20261020-020907_DonchianBreakoutV2`
+- 每日權益曲線量尺重新打分（`rescore-20261020-055846`，EC2，commit 728d0a7，12 個 run 都由 result zip 驗 sha256 後重算）：12 個全部 FAIL，`reproduces_original_verdict` 全為 yes。新的顯著性 gate（日均報酬 block bootstrap CI 下界）12 個全部 < 0，區塊 1 / 5 / 20 天敏感度也全部 < 0。最接近的：TsMomentumV2 預設 2 對 −1.89 bp/天（但交易數 29 < 30）、TurtleRegimeV1 6 對 −2.25 bp/天（只差這一項，CI [−2.25, +29.0] bp/天）、DonchianBreakoutV2 −3.12 bp/天、TsMomentumV2 hyperopt −3.35 bp/天。新日 Sharpe 前段：TsMomentumV2 1.19 / 1.12、TurtleRegimeV1 1.05、TsMomentumV2 6 對 1.04、CsMomentumV1 0.99、DonchianBreakoutV2 0.92。新 OOS/IS 日 Sharpe 比除 EmaTrendV1（0.20）與 Bollinger（n/a）外都 ≥ 0.6。`research/RESCORE.md`
+- 換量尺後排名變動主要是時間框架效應：Freqtrade Sharpe 低估低頻策略，日 Sharpe 下 4h 策略整體上升（TsMomentumV2 7 → 1、TurtleRegimeV1 6 → 3），1h Donchian 下降（V2 1 → 7、V1 2 → 9）。但平倉日記帳、沒有逐日盯市會讓持倉數週的 4h 策略日 Sharpe 偏高，所以 4h 與 1h 的新排名差距有一部分是量尺偏差（推論，未量化）。`research/RESCORE.md`
 - 改用 4h 後，三個策略的手續費都不再是主因：壓力費用只讓 OOS 報酬少 4 到 16 個百分點，EmaTrendV1 是 24 個百分點。`20261019-122649_TurtleRegimeV1`、`20261019-123036_TsMomentumV1`
 
 ## 4. 假說佇列
@@ -92,6 +95,7 @@ Last updated: 2026-10-19
   - 舊的每筆 bootstrap 與 Freqtrade Sharpe 比保留在 `validation.legacy`，只做對照，不影響 verdict。`run.json` 不改寫；既有 run 用 `research.py rescore` 重新打分，結果寫在各 run 的 `rescore.json` 與 `research/RESCORE.md`。
   - 新 run 會在 run 目錄存 `trades.csv`（逐筆交易），以後換量尺不必回 EC2。既有 12 個 OOS run 的逐筆交易只在 EC2 的 `user_data/backtest_results/<run_id>/`，所以重新打分要在 EC2 跑 workflow `action=rescore`。
   - 已知限制：沒有逐日盯市（持倉中的浮動盈虧沒算進去），持有數週的策略日波動會被低估、Sharpe 偏高；平均區塊 10 天是選定值，`rescore.json` 另列 1 / 5 / 20 天的下界做敏感度。
+- 2026-10-20：重新打分結果（見第 3 節）：新量尺沒有讓任何 run 過關，維持 gate 不變。2 年 OOS 日均報酬 CI 下界要 > 0，粗估需要 OOS 日 Sharpe 約 1.4 以上（推論，block bootstrap 下要更高）；目前只差這一項的最好 run 是 1.05。下一步的策略想法仍須明顯提高風險調整後報酬；比較 4h 與 1h 時要記得未盯市的偏差，若要用日 Sharpe 做跨時間框架比較，應先補逐日盯市。
 
 ## 6. Holdout 使用紀錄
 
