@@ -32,7 +32,7 @@ Last updated: 2026-10-20
 | 壓力手續費 | 0.20%/邊（近似滑價 + 價差） | `splits.json` |
 | 資金配置 | 1000 USDT, max_open_trades 24（每個交易對一槽，約 1/24），stake unlimited；H14 前為 6，2026-10-19 前為 2；期貨 config 仍為 6 | config |
 | 驗證門檻 | 見 `validation_gates.json` | |
-| 期貨（`can_short = True` 的策略） | Binance USDT-M 永續，同 6 個幣（`BTC/USDT:USDT` …），1 倍、隔離保證金；手續費 0.05%/邊（taker），壓力 0.15%/邊；資金費率由 freqtrade 依下載的歷史收取；期間與 gate 和現貨相同 | `splits.json` 的 `futures`、`config.research.futures.json` |
+| 期貨（`can_short = True` 的策略） | Binance USDT-M 永續，20 個幣（選法見 `splits.json` 的 `futures.pair_selection`；H16 前為 6 個），max_open_trades 12（H16 前為 6），1 倍、隔離保證金；手續費 0.05%/邊（taker），壓力 0.15%/邊；資金費率由 freqtrade 依下載的歷史收取；期間與 gate 和現貨相同 | `splits.json` 的 `futures`、`config.research.futures.json` |
 
 ## 3. 已確認事實（必須引用 run_id）
 
@@ -80,6 +80,7 @@ Last updated: 2026-10-20
 | H13 | TsMomentumV3 的多頭規則加上鏡像空頭（30 天報酬 < −3% 且收盤 < 約 50 天 SMA 做空，回到 > +3% 回補），USDT-M 永續 1 倍、同樣波動率縮放；空頭期增加獨立的損益事件，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率） | TsMomentumLsV1 | **否定**：空頭一側 OOS 虧損，DD 29.9% 也超過門檻（`20261020-070520_TsMomentumLsV1`，CI 下界 −7.57 bp/天） |
 | H14 | TsMomentumV3 規則與參數不變（預設、不跑 hyperopt），幣池從 6 個擴大到 24 個（每對一槽）；獨立的進出場事件變多，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本） | TsMomentumV3 | **FAIL**：只差日均 CI（`20261020-074142_TsMomentumV3`，−1.94 bp/天，日 Sharpe 1.61，OOS +81.7% 首次贏過幣池買入持有 +50.7%） |
 | H15 | TurtleRegimeV2 規則與參數不變（預設、不跑 hyperopt），同 H14 的 24 個幣池；對照 H14，區分「幣池」與「訊號家族」的效果 | TurtleRegimeV2 | **FAIL**：只差日均 CI（`20261020-074339_TurtleRegimeV2`，−1.33 bp/天，和 6 對時相同；日 Sharpe 1.32） |
+| H16 | 20 個永續合約上的多空中性橫截面動能：每天 00:00 UTC 依 30 天報酬排名，做多前 4、做空後 4（排名掉出前 6 才出場），等額部位、1 倍；報酬來自幣之間的強弱差，不集中在少數大盤行情，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率） | CsMomentumLsV1 | 待測 |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -146,6 +147,13 @@ Last updated: 2026-10-20
   - 原因：獲利集中在時間上。H14 的 OOS 獲利幾乎全在 2024 年（2024H1 +450、2024H2 +320 USDT；2023H2 +47、2025H1 +4），前 10 筆交易佔 91%。新加的 18 個幣和原本 6 個幣在同一波 alt 行情裡一起賺，10 天區塊的 bootstrap 看到的是少數幾段行情，不是幾百筆交易。只有把每天當獨立樣本（區塊 1 天）時下界才 > 0（+1.77 bp/天）。
   - 結論：long-only 趨勢在固定 2 年 OOS 裡的獨立樣本是「行情段數」，加幣、改規則、調部位都加不出來。不再在現貨 long-only 趨勢上做新變體。同一段 OOS 已用 18 次。
   - 下一步交給人類：（a）期貨多空中性橫截面輪動，報酬來自幣之間的強弱差，理論上不跟大盤行情同步，是唯一直接處理「時間集中」的方向；需要把期貨幣池也擴大（24 幣中有永續合約、且 2020 年初前上市的），PASS 也要用 holdout 確認；（b）停止這條研究線。
+
+- 2026-10-20：**人類在 thread 決策卡選擇「多空中性輪動」**（另一個選項：停止）。
+  - 期貨幣池從 6 個擴大到 20 個：現貨 24 幣中，USDT-M 永續在 2020-02-29 前開始交易的（依 data.binance.vision 封存的第一根日 K）。排除 ALGO（2020-06）、KAVA（2020-07）、FET（2023-01）、WIN（沒有永續）。多數永續 2020-01 到 02 才上市，加上 50 天暖機，IS 前幾個月可排名的幣較少；策略在可排名的幣少於 10 個時不交易。
+  - `config.research.futures.json` 的 max_open_trades 6 → 12（每邊最多 6）。H13 的紀錄是在 6 幣、6 槽下產生的，之後的期貨 run 不能和它直接比較。
+  - H16（CsMomentumLsV1）設計選擇，全部在看 OOS 前固定、不跑 hyperopt：30 天動能（沿用 CsMomentumV1）、每邊 4 個（20 幣的前後 20%）、出場排名 6（遲滯，減少換手）、每天只在 00:00 UTC 的 K 線調倉、等額部位不做波動率縮放（讓多空金額相等）、不加 BTC 過濾（目的就是不靠大盤方向）。
+  - 已知限制：遲滯讓每邊持有 4 到 6 個，多空金額不一定相等；高波動的 alt 和 BTC 的 beta 不同，等額不等於 beta 中性。分析時要看多、空兩邊各自的損益與按月分佈。
+  - 多重檢定：同一段 OOS 第 19 次。PASS 也須 holdout 確認。
 
 ## 6. Holdout 使用紀錄
 

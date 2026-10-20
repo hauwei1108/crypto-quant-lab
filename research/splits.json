@@ -16,7 +16,8 @@
         "note": "Binance spot taker 0.10% per side, no BNB discount. stress_fee (0.20%/side) approximates slippage + spread; no separate slippage model."
     },
     "futures": {
-        "pairs": ["BTC/USDT:USDT", "ETH/USDT:USDT", "BNB/USDT:USDT", "XRP/USDT:USDT", "ADA/USDT:USDT", "LTC/USDT:USDT"],
+        "pairs": ["BTC/USDT:USDT", "ETH/USDT:USDT", "BNB/USDT:USDT", "XRP/USDT:USDT", "ADA/USDT:USDT", "LTC/USDT:USDT", "TRX/USDT:USDT", "ETC/USDT:USDT", "LINK/USDT:USDT", "XLM/USDT:USDT", "DASH/USDT:USDT", "ZEC/USDT:USDT", "XTZ/USDT:USDT", "ATOM/USDT:USDT", "ONT/USDT:USDT", "BAT/USDT:USDT", "VET/USDT:USDT", "NEO/USDT:USDT", "QTUM/USDT:USDT", "IOST/USDT:USDT"],
+        "pair_selection": "2026-10-20 (human-approved, H16): the pairs of the spot pool whose Binance USDT-M perpetual started trading by 2020-02-29 (first daily candle in the data.binance.vision archive); drops ALGO (2020-06), KAVA (2020-07), FET (2023-01) and WIN (no perpetual). Same survivorship bias as the spot pool. Runs before H16 used the first 6 pairs.",
         "costs": {
             "fee": 0.0005,
             "stress_fee": 0.0015,

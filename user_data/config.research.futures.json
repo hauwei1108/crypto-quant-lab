@@ -8,7 +8,7 @@
     "stake_currency": "USDT",
     "stake_amount": "unlimited",
     "tradable_balance_ratio": 0.99,
-    "max_open_trades": 6,
+    "max_open_trades": 12,
     "cancel_open_orders_on_exit": false,
     "unfilledtimeout": {
         "entry": 10,
@@ -43,7 +43,21 @@
             "BNB/USDT:USDT",
             "XRP/USDT:USDT",
             "ADA/USDT:USDT",
-            "LTC/USDT:USDT"
+            "LTC/USDT:USDT",
+            "TRX/USDT:USDT",
+            "ETC/USDT:USDT",
+            "LINK/USDT:USDT",
+            "XLM/USDT:USDT",
+            "DASH/USDT:USDT",
+            "ZEC/USDT:USDT",
+            "XTZ/USDT:USDT",
+            "ATOM/USDT:USDT",
+            "ONT/USDT:USDT",
+            "BAT/USDT:USDT",
+            "VET/USDT:USDT",
+            "NEO/USDT:USDT",
+            "QTUM/USDT:USDT",
+            "IOST/USDT:USDT"
         ],
         "pair_blacklist": []
     },
