@@ -263,3 +263,18 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Daily-mean CI lower bound −1.33 bp/day, the same as on 6 pairs (`20261020-063532_TurtleRegimeV2`, −1.33); daily Sharpe 1.32 vs 1.10; 274 trades, 117 P&L days (6 pairs: 49). Block 1 +0.43, 5 −1.03, 20 −2.36 bp/day.
   - Same time clustering as H14: 2023H2 −54, 2024H1 +431, 2024H2 +354, 2025H1 −5 USDT; top 10 trades > 100% of profit.
   - **Decision: reject H15.** Confirms H14: the pool effect is real for Sharpe in both signal families but does not move the significance gate.
+
+## 20261020-081355_CsMomentumLsV1 — CsMomentumLsV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H16: market-neutral cross-sectional momentum on 20 USDT-M perps, long top 4 / short bottom 4 by 30-day return, daily rebalance, 1x; spread PnL lifts the daily-mean CI lower bound above 0
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261020-081355_CsMomentumLsV1/summary.md](runs/20261020-081355_CsMomentumLsV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.05093753831999999 not > 0.0
+  - oos_profit_factor: 0.9767704582711977 not >= 1.1
+  - oos_max_drawdown_account: 0.3182765850659281 not <= 0.25
+  - oos_stress_fee_profit_total: -0.12639023754 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0010388955270350297 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: 0.07262075273992463 not >= 0.3
+- Analysis (why it failed, what to try or never retry): _pending_
