@@ -263,3 +263,23 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Daily-mean CI lower bound −1.33 bp/day, the same as on 6 pairs (`20261020-063532_TurtleRegimeV2`, −1.33); daily Sharpe 1.32 vs 1.10; 274 trades, 117 P&L days (6 pairs: 49). Block 1 +0.43, 5 −1.03, 20 −2.36 bp/day.
   - Same time clustering as H14: 2023H2 −54, 2024H1 +431, 2024H2 +354, 2025H1 −5 USDT; top 10 trades > 100% of profit.
   - **Decision: reject H15.** Confirms H14: the pool effect is real for Sharpe in both signal families but does not move the significance gate.
+
+## 20261020-081355_CsMomentumLsV1 — CsMomentumLsV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H16: market-neutral cross-sectional momentum on 20 USDT-M perps, long top 4 / short bottom 4 by 30-day return, daily rebalance, 1x; spread PnL lifts the daily-mean CI lower bound above 0
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261020-081355_CsMomentumLsV1/summary.md](runs/20261020-081355_CsMomentumLsV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.05093753831999999 not > 0.0
+  - oos_profit_factor: 0.9767704582711977 not >= 1.1
+  - oos_max_drawdown_account: 0.3182765850659281 not <= 0.25
+  - oos_stress_fee_profit_total: -0.12639023754 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0010388955270350297 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: 0.07262075273992463 not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - No edge in either sample. IS +13.5% over 3.5 years with 48% drawdown (daily Sharpe 0.27); OOS −5.1%, PF 0.98, daily mean +0.14 bp/day with a 95% CI of about −10 to +13 bp/day (10-day blocks). Fails 6 of 7 gates.
+  - The short leg loses in both samples: IS −807 USDT (funding +297 received), OOS −277 (funding +56). The long leg earns IS +941 (funding −419) and OOS +226. The bottom-4 losers by 30-day return keep rebounding against the shorts, so there is no long-minus-short spread to harvest on these 20 coins.
+  - By half-year the two legs move against each other (2021H1 long +963 / short −609; 2022H1 long −593 / short +212), i.e. the book still carries market direction through the long leg's beta, and the short leg cancels it rather than adding spread.
+  - What did change as intended: P&L is spread over time (447 OOS days with booked P&L vs 208 for H14). Time clustering was the right diagnosis for H14, but removing it here also removed the return.
+  - **Decision: reject H16; do not tune lookback, top_k or rebalance on this OOS.** Cross-sectional momentum is documented on broad universes of hundreds of coins; 20 large, old coins that all survived to 2026 do not show it at 30 days.
