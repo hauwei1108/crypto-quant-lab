@@ -8,6 +8,9 @@ Enforces the non-negotiables from CLAUDE.md:
   * docker compose files publish no ports except on 127.0.0.1 and only mount
     paths inside this repo (never /opt/freqtrade, AI Quant Lab, docker.sock)
   * the paper-trading strategy matches paper/PAPER_LOCK.json
+  * the forward-test bot's strategy and config match forward/FORWARD_LOCK.json,
+    its api_server stays disabled, and it is never marked promotion-eligible
+    unless its source research run is PASS
 
 Usage: python3 scripts/check_safety.py [repo_root]
 """
@@ -23,7 +26,7 @@ from typing import List
 
 SKIP_DIRS = {
     ".git", ".venv", "venv", "__pycache__", ".pytest_cache", "node_modules",
-    "data", "backtest_results", "hyperopt_results", "logs", "plot",
+    "data", "backtest_results", "hyperopt_results", "logs", "plot", "runtime",
 }  # fmt: skip
 TEXT_SUFFIXES = {".py", ".json", ".yml", ".yaml", ".md", ".sh", ".toml", ".txt", ".cfg", ".ini", ".j2"}
 
@@ -152,6 +155,43 @@ def check_paper_lock(root: Path) -> List[str]:
     return problems
 
 
+def check_forward_lock(root: Path) -> List[str]:
+    lock_path = root / "forward" / "FORWARD_LOCK.json"
+    if not lock_path.is_file():
+        return []
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    problems = []
+    strategies = root / "forward" / "strategies"
+    locked = {lock.get("strategy_file"): "sha256", lock.get("config"): "config_sha256"}
+    if strategies.is_dir():
+        for p in sorted(strategies.iterdir()):
+            rel = str(p.relative_to(root))
+            if p.is_file() and not p.name.startswith(".") and rel not in locked:
+                problems.append(f"{rel} is not part of the locked forward-test strategy")
+    for rel, key in locked.items():
+        path = root / str(rel)
+        if not rel or not path.is_file():
+            problems.append(f"locked forward-test file {rel} missing")
+        elif hashlib.sha256(path.read_bytes()).hexdigest() != lock.get(key):
+            problems.append(f"{rel} sha256 does not match FORWARD_LOCK.json {key} (frozen version modified)")
+    cfg_path = root / str(lock.get("config"))
+    if cfg_path.is_file():
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        if (cfg.get("api_server") or {}).get("enabled"):
+            problems.append(f"{lock.get('config')}: api_server must stay disabled for the forward-test bot")
+    run_json = root / "research" / "runs" / str(lock.get("source_run_id")) / "run.json"
+    verdict = json.loads(run_json.read_text(encoding="utf-8")).get("verdict") if run_json.is_file() else None
+    if verdict is None:
+        problems.append(f"FORWARD_LOCK.json source_run_id {lock.get('source_run_id')} has no run record")
+    elif verdict != lock.get("research_verdict"):
+        problems.append(
+            f"FORWARD_LOCK.json research_verdict {lock.get('research_verdict')!r} != run {verdict!r}"
+        )
+    if lock.get("promotion_eligible") and verdict != "PASS":
+        problems.append("FORWARD_LOCK.json promotion_eligible requires a PASS source run")
+    return problems
+
+
 def run_checks(root: Path) -> List[str]:
     root = Path(root).resolve()
     problems: List[str] = []
@@ -183,6 +223,7 @@ def run_checks(root: Path) -> List[str]:
         if name.startswith(("docker-compose", "compose")) and path.suffix in (".yml", ".yaml"):
             problems.extend(check_compose(rel, text))
     problems.extend(check_paper_lock(root))
+    problems.extend(check_forward_lock(root))
     return problems
 
 

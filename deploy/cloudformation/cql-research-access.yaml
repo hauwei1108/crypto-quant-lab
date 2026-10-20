@@ -127,7 +127,7 @@ Resources:
         parameters:
           action:
             type: String
-            allowedValues: [status, sync, download, pipeline, rescore, self-update]
+            allowedValues: [status, sync, download, pipeline, rescore, self-update, forward-start, forward-stop, forward-status, forward-report]
           gitSha:
             type: String
             description: Commit on origin/main to run (40 hex chars).

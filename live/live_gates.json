@@ -1,0 +1,25 @@
+{
+    "_comment": "Promotion gates from the docs roadmap (plans/live-trading-roadmap.md, section 1). Stage P (dry-run forward/paper) -> L1 (small live) only if every P gate passes. Loosening a gate must be justified in research/MEMORY.md and approved by a human in the PR, exactly like research/validation_gates.json. Checked by scripts/live_readiness.py; L1/L2 gates are recorded here but nothing in this repo can enable live trading.",
+    "paper_to_l1": {
+        "research_verdict": "PASS",
+        "min_days": 60,
+        "min_closed_trades": 30,
+        "return_band_percentiles": [5, 95],
+        "max_drawdown_vs_oos_multiple": 1.5,
+        "max_bot_errors": 0,
+        "max_stale_open_orders": 0,
+        "stale_order_hours": 24,
+        "max_heartbeat_age_minutes": 30
+    },
+    "l1_to_l2": {
+        "min_days": 60,
+        "min_closed_trades": 30,
+        "max_slippage_per_side": 0.001,
+        "max_risk_events": 0,
+        "max_capital_usdt": 200
+    },
+    "l2_scaling": {
+        "max_capital_multiple_per_step": 2,
+        "min_days_between_steps": 30
+    }
+}

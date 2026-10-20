@@ -37,6 +37,9 @@ research/
   splits.json                 固定的資料期間（IS / OOS / holdout）與交易成本
   validation_gates.json       樣本外驗證門檻
 paper/                        凍結的 Paper Trading 策略（僅人類修改）
+forward/                      dry-run 前向測試 bot 的凍結策略（FORWARD_LOCK.json）；EC2 compose project cql-forward，不是 Paper 升級
+docker-compose.forward.yml    前向測試 bot（常駐、無 port、768 MiB / 0.5 CPU）
+live/live_gates.json          模擬 → 實盤升級門檻（scripts/live_readiness.py 檢查）
 deploy/                       AWS OIDC + SSM 部署規格（尚未啟用）
 tests/                        pytest：策略契約、lookahead、smoke backtest、pipeline e2e、安全檢查
 ```

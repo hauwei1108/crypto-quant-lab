@@ -11,7 +11,7 @@ on:
     inputs:
       action:
         type: choice
-        options: [status, sync, download, pipeline, rescore, self-update]
+        options: [status, sync, download, pipeline, rescore, self-update, forward-start, forward-stop, forward-status, forward-report]
         default: status
       strategy:
         type: string

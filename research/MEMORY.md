@@ -19,6 +19,7 @@ Last updated: 2026-10-20
 - 2026-10-20 人類選擇多空中性輪動。H16 CsMomentumLsV1（20 個永續）否定：IS 也沒有優勢，做空最弱的幣兩段都虧。研究線暫停（見第 5 節）。
 - 2026-10-20：事先登記的 H17 資金費率利差（FundingCarryLsV1，20 個永續）只跑一次，FAIL：資金費收入是真的（OOS +1.6 bp/天），但被空頭一側的價格虧損抵銷，OOS 日 Sharpe 0.15。
 - Paper Trading：尚未指定策略（`paper/PAPER_LOCK.json` 為空）。
+- 2026-10-20 起 H14 TsMomentumV3 凍結在 `forward/` 做 dry-run 前向測試（EC2 compose project `cql-forward`，與 `/opt/freqtrade` 分開），目的是累積新的樣本外資料，**不是升級**（見第 5 節）。
 
 ## 2. 固定研究設定
 
@@ -169,6 +170,11 @@ Last updated: 2026-10-20
   - 只跑一次 `--no-hyperopt`；同一段 OOS 第 20 次。事前估計單靠資金費約 +1 到 +5 bp/天，不足以過 gate（推論）；PASS 也須 holdout 確認。
 - 2026-10-20：H17 結果（見第 3 節）落在事先登記表的「FAIL 且 M1–M3 支持」：資金費利差在這 20 個永續上存在，量級和事前估計一致（+1 到 +5 bp/天），但遠小於價格雜訊，過不了 gate。依登記內容停止這條線，不改 7 天長度、每邊數量、出場排名或中位數規則。同一段 OOS 已用 20 次。
   - 學到的：要讓資金費成為主要報酬，必須把價格風險對沖掉（同一個幣現貨多、永續空的基差交易）。freqtrade 一個 bot 只有一種 trading_mode，做不到同幣對沖；這需要兩個 bot 或核心以外的工具，違反規則 3 的精神，這裡不做。
+- 2026-10-20：**人類在決策卡選「兩件並行」**，其中一件是把 H14 放上模擬。做法：
+  - 不放進 `paper/`：CLAUDE.md 規則 5 規定 `paper/` 與 `/opt/freqtrade` 只有人類能動，`paper/README.md` 的升級流程也要求 PASS run + holdout，H14 是 FAIL。改為新增 `forward/`（`FORWARD_LOCK.json`，`promotion_eligible: false`）與 compose project `cql-forward`，只在 `/opt/crypto-quant-lab` 內，用 SSM 固定動作 `forward-start/stop/status/report` 操作。
+  - 預先登記（看到任何前向資料前寫下）：策略檔、預設參數、24 幣、1000 USDT / 24 槽全部不變；前向資料**不用來調參**。滿 60 天且 ≥ 30 筆已平倉後，評估 H14 的同一個問題：日均報酬是否 > 0（與研究 gate 同量尺），並用 `scripts/live_readiness.py` 檢查回撤與報酬是否落在回測區間。這次前向檢驗是 H14 唯一一次乾淨的樣本外檢驗；若結果不好就否定，不再換變體重試。
+  - 升級門檻寫進 `live/live_gates.json`（來自 `plans/live-trading-roadmap.md` 第 1 節）。「每筆平均報酬差 < 50%」改為回測視窗分布 p5–p95，理由見 `forward/README.md`；人類在 PR #51 的決策卡選「同意 merge」時同意（2026-10-20）。
+  - dry-run 成交是模擬的：前向測試能檢驗訊號是否延續，不能檢驗滑價。
 
 ## 6. Holdout 使用紀錄
 

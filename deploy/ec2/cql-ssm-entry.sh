@@ -9,6 +9,10 @@
 # arguments. Runs reviewed code only (commit must be on origin/main), as
 # ec2-user, one job at a time, inside /opt/crypto-quant-lab. It never touches
 # /opt/freqtrade (paper trading) or AI Quant Lab.
+#
+# forward-* actions manage the dry-run forward-test bot (compose project
+# cql-forward, docker-compose.forward.yml, strategy frozen in
+# forward/FORWARD_LOCK.json). They only ever address that compose project.
 set -euo pipefail
 
 ACTION=${1:-}
@@ -25,7 +29,7 @@ RUN_USER=ec2-user
 BUCKET=$(cat "$BASE/etc/artifacts-bucket" 2>/dev/null || true)
 
 # Defense in depth: re-validate everything the SSM document already restricted.
-[[ $ACTION =~ ^(status|sync|download|pipeline|rescore)$ ]] || { echo "bad action"; exit 64; }
+[[ $ACTION =~ ^(status|sync|download|pipeline|rescore|forward-start|forward-stop|forward-status|forward-report)$ ]] || { echo "bad action"; exit 64; }
 [[ $SHA =~ ^[0-9a-f]{40}$ ]] || { echo "bad sha"; exit 64; }
 [[ $STRATEGY =~ ^[A-Z][A-Za-z0-9]{2,63}$ ]] || { echo "bad strategy"; exit 64; }
 [[ $EPOCHS =~ ^[1-9][0-9]{0,3}$ ]] || { echo "bad epochs"; exit 64; }
@@ -34,6 +38,27 @@ HYPOTHESIS_RE='^[A-Za-z0-9 .,:;()%/+_-]{1,200}$'
 [[ $HYPOTHESIS =~ $HYPOTHESIS_RE ]] || { echo "bad hypothesis"; exit 64; }
 
 as_user() { runuser -u "$RUN_USER" -- env CQL_RUNNER=docker CQL_RESEARCH_DIR="$RESULTS" "$@"; }
+FWD_COMPOSE=(docker compose -p cql-forward -f "$REPO/docker-compose.forward.yml")
+FWD_RUNTIME=$REPO/forward/runtime
+
+forward_status() {
+  as_user "${FWD_COMPOSE[@]}" ps --all
+  if [[ -f $FWD_RUNTIME/started_at ]]; then echo "started_at $(cat "$FWD_RUNTIME/started_at")"; fi
+  if [[ -f $FWD_RUNTIME/logs/freqtrade.log ]]; then
+    echo "--- last heartbeat / errors ---"
+    grep -h 'heartbeat' "$FWD_RUNTIME/logs/freqtrade.log" | tail -n 1 || true
+    grep -hE ' - (ERROR|CRITICAL) - ' "$FWD_RUNTIME"/logs/freqtrade.log* | tail -n 5 || true
+    echo "--- log tail ---"
+    tail -n 15 "$FWD_RUNTIME/logs/freqtrade.log"
+  fi
+  free -m
+}
+
+# Read-only; no checkout, so it also works while a research job holds the lock.
+if [[ $ACTION == forward-status ]]; then
+  forward_status
+  exit 0
+fi
 
 exec 9>"$BASE/run.lock"
 flock -n 9 || { echo "another research job is running"; exit 75; }
@@ -41,6 +66,7 @@ flock -n 9 || { echo "another research job is running"; exit 75; }
 if [[ $ACTION == status ]]; then
   as_user git -C "$REPO" log -1 --oneline
   docker ps --filter label=com.docker.compose.project=cql-research
+  docker ps --filter label=com.docker.compose.project=cql-forward
   free -m
   df -h "$BASE"
   exit 0
@@ -63,6 +89,41 @@ as_user python3 scripts/check_safety.py
 case $ACTION in
   sync)
     exit 0
+    ;;
+  forward-start)
+    # Dry-run only: check_safety above has verified dry_run, no keys, no public
+    # ports and the FORWARD_LOCK hashes at this commit.
+    as_user mkdir -p "$FWD_RUNTIME/logs"
+    [[ -f $FWD_RUNTIME/started_at ]] || as_user sh -c "date -u +%Y-%m-%dT%H:%M:%SZ > '$FWD_RUNTIME/started_at'"
+    as_user "${FWD_COMPOSE[@]}" pull --quiet
+    as_user "${FWD_COMPOSE[@]}" up -d --force-recreate
+    sleep 90
+    forward_status
+    as_user "${FWD_COMPOSE[@]}" ps --status running --quiet | grep -q . \
+      || { echo "forward-test bot is not running"; exit 1; }
+    ;;
+  forward-stop)
+    as_user "${FWD_COMPOSE[@]}" stop
+    as_user "${FWD_COMPOSE[@]}" ps --all
+    ;;
+  forward-report)
+    report_id=forward-report-$(date -u +%Y%m%d-%H%M%S)
+    stage=$(mktemp -d)
+    chown "$RUN_USER" "$stage"
+    set +e
+    as_user python3 scripts/live_readiness.py --out "$stage/$report_id"
+    rc=$?
+    set -e
+    as_user "${FWD_COMPOSE[@]}" ps --all > "$stage/$report_id/compose-ps.txt" 2>&1 || true
+    if [[ -n $BUCKET ]]; then
+      tar -C "$stage" -czf "/tmp/$report_id.tar.gz" "$report_id"
+      aws s3 cp --only-show-errors "/tmp/$report_id.tar.gz" "s3://$BUCKET/runs/$report_id.tar.gz"
+      rm -f "/tmp/$report_id.tar.gz"
+      echo "uploaded s3://$BUCKET/runs/$report_id.tar.gz"
+    fi
+    rm -rf "$stage"
+    echo "CQL_FORWARD_REPORT_ID=$report_id"
+    [[ $rc -le 2 ]] || exit "$rc"  # 0/1/2 = PASS/FAIL/NOT VERIFIED are all valid reports
     ;;
   download)
     as_user python3 scripts/research.py download

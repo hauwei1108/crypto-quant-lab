@@ -52,7 +52,7 @@ workflow_dispatch（只限 main 分支；GitHub Environment "aws-research"，需
           └─ 明確 Deny：AWS-* 文件（AWS-RunShellScript 等）、Start/ResumeSession、
                          Automation、Create/UpdateDocument、PutParameter、ec2:*、iam:*
 CQL-Research 文件（Command，schema 2.2）
-  └─ action ∈ {status, sync, download, pipeline, rescore}；gitSha ^[0-9a-f]{40}$；
+  └─ action ∈ {status, sync, download, pipeline, rescore, self-update, forward-start, forward-stop, forward-status, forward-report}；gitSha ^[0-9a-f]{40}$；
      strategy ^[A-Z][A-Za-z0-9]{2,63}$；epochs ^[1-9][0-9]{0,3}$；hypothesis 限安全 ASCII 字元
   └─ 只執行 /opt/crypto-quant-lab/bin/cql-ssm-entry（root 擁有，人工安裝）
         ├─ 重新驗證所有參數
@@ -72,7 +72,7 @@ CQL-Research 文件（Command，schema 2.2）
 
 - `cloudformation/cql-research-access.yaml`：IAM 角色、SSM 文件、artifacts bucket，以及可選的 instance 附加權限。cfn-lint 檢查結果為 0 errors / 0 warnings（ap-east-2）。
 - `ec2/cql-ssm-entry.sh`：SSM 文件呼叫的入口腳本。
-- `../.github/workflows/research-on-ec2.yml`：手動觸發的 workflow（只限 `main`、需 `aws-research` environment 審核）。動作：`status`、`sync`、`download`、`pipeline`、`rescore`（用 EC2 上保留的回測結果檔重新打分既有 run，不重跑回測，會開一個 `research/rescore-<時間>` PR）。缺少 environment 變數時會在 preflight 直接失敗並列出缺項。
+- `../.github/workflows/research-on-ec2.yml`：手動觸發的 workflow（只限 `main`、需 `aws-research` environment 審核）。動作：`status`、`sync`、`download`、`pipeline`、`rescore`（用 EC2 上保留的回測結果檔重新打分既有 run，不重跑回測，會開一個 `research/rescore-<時間>` PR），以及前向測試 bot 的 `forward-start`、`forward-stop`、`forward-status`、`forward-report`（見第 4 節第 9 步）。缺少 environment 變數時會在 preflight 直接失敗並列出缺項。
 
 ## 4. 啟用檢查清單（人工依序執行）
 
@@ -128,7 +128,12 @@ CQL-Research 文件（Command，schema 2.2）
 
    這個身分在 2026-10-20 經擁有者同意加入，代價是「Claude 執行 EC2 研究動作不需要 GitHub environment 審核」；SSM 文件只接受固定動作、只跑 `origin/main` 上的程式碼，範圍不變。撤銷：停用或刪除 access key，或以 `CreateClaudeUser=false` 更新 stack。
 
-**回滾：** 刪除 CloudFormation stack（S3 bucket 會保留），再刪除 `/opt/crypto-quant-lab`。這兩個動作都不會影響 `/opt/freqtrade` 或 AI Quant Lab。
+9. **前向測試 bot（`forward-*` 動作，2026-10-20 加入）：** SSM 文件的 `action` 允許值加了 `forward-start`、`forward-stop`、`forward-status`、`forward-report`。需要人類做一次：
+   - CloudFormation → 這個 stack → Update → Replace current template → 上傳 main 上的 `cloudformation/cql-research-access.yaml`，參數全部沿用 → 提交（只會更新 `CQL-Research` 文件的新版本，不動 IAM 與 bucket）。
+   - 之後由 Claude 或 workflow 執行 `self-update`（安裝新的入口腳本），再執行 `forward-start`。
+   這些動作只操作 compose project `cql-forward`（`docker-compose.forward.yml`，掛載 repo 內的 `forward/`，無 port、api_server 關閉、dry-run、768 MiB / 0.5 CPU），不碰 `/opt/freqtrade` 與 AI Quant Lab。說明見 `../forward/README.md`。
+
+**回滾：** 先執行 `forward-stop`，再刪除 CloudFormation stack（S3 bucket 會保留），再刪除 `/opt/crypto-quant-lab`。這兩個動作都不會影響 `/opt/freqtrade` 或 AI Quant Lab。
 
 ## 5. Paper Trading 部署（人工操作，不在自動化範圍內）
 
