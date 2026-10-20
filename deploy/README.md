@@ -52,7 +52,7 @@ workflow_dispatch（只限 main 分支；GitHub Environment "aws-research"，需
           └─ 明確 Deny：AWS-* 文件（AWS-RunShellScript 等）、Start/ResumeSession、
                          Automation、Create/UpdateDocument、PutParameter、ec2:*、iam:*
 CQL-Research 文件（Command，schema 2.2）
-  └─ action ∈ {status, sync, download, pipeline}；gitSha ^[0-9a-f]{40}$；
+  └─ action ∈ {status, sync, download, pipeline, rescore}；gitSha ^[0-9a-f]{40}$；
      strategy ^[A-Z][A-Za-z0-9]{2,63}$；epochs ^[1-9][0-9]{0,3}$；hypothesis 限安全 ASCII 字元
   └─ 只執行 /opt/crypto-quant-lab/bin/cql-ssm-entry（root 擁有，人工安裝）
         ├─ 重新驗證所有參數
@@ -72,7 +72,7 @@ CQL-Research 文件（Command，schema 2.2）
 
 - `cloudformation/cql-research-access.yaml`：IAM 角色、SSM 文件、artifacts bucket，以及可選的 instance 附加權限。cfn-lint 檢查結果為 0 errors / 0 warnings（ap-east-2）。
 - `ec2/cql-ssm-entry.sh`：SSM 文件呼叫的入口腳本。
-- `../.github/workflows/research-on-ec2.yml`：手動觸發的 workflow（只限 `main`、需 `aws-research` environment 審核）。動作：`status`、`sync`、`download`、`pipeline`。缺少 environment 變數時會在 preflight 直接失敗並列出缺項。
+- `../.github/workflows/research-on-ec2.yml`：手動觸發的 workflow（只限 `main`、需 `aws-research` environment 審核）。動作：`status`、`sync`、`download`、`pipeline`、`rescore`（用 EC2 上保留的回測結果檔重新打分既有 run，不重跑回測，會開一個 `research/rescore-<時間>` PR）。缺少 environment 變數時會在 preflight 直接失敗並列出缺項。
 
 ## 4. 啟用檢查清單（人工依序執行）
 
@@ -123,6 +123,10 @@ CQL-Research 文件（Command，schema 2.2）
    - 從該 commit 以 root 安裝入口腳本。
 
    這個動作在 2026-10-19 經擁有者同意加入，代價是「合併到 main 的程式碼可以更新 EC2 上以 root 執行的入口腳本」，範圍只限 `/opt/crypto-quant-lab`。
+
+8. **Claude Code 專用身分（`cql-claude-research`）：** stack 參數 `CreateClaudeUser=true`（預設）會建立 IAM user `cql-claude-research`，權限與 `cql-github-research` 相同（只能對這台 EC2 送 `CQL-Research` 固定動作、讀 bucket 的 `runs/*` 與 `ssm-output/*`，明確 Deny shell、session、IAM、EC2）。stack 不建立金鑰：由人類在 IAM 主控台替這個 user 建一把 access key，存成 Claude 雲端環境的 secret `CQL_AWS_ACCESS_KEY_ID`、`CQL_AWS_SECRET_ACCESS_KEY`（不進 git、不貼在聊天裡）。Claude 執行後由 Claude 自己開 PR 帶回紀錄，merge 仍由人類決定。
+
+   這個身分在 2026-10-20 經擁有者同意加入，代價是「Claude 執行 EC2 研究動作不需要 GitHub environment 審核」；SSM 文件只接受固定動作、只跑 `origin/main` 上的程式碼，範圍不變。撤銷：停用或刪除 access key，或以 `CreateClaudeUser=false` 更新 stack。
 
 **回滾：** 刪除 CloudFormation stack（S3 bucket 會保留），再刪除 `/opt/crypto-quant-lab`。這兩個動作都不會影響 `/opt/freqtrade` 或 AI Quant Lab。
 

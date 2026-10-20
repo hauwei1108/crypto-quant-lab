@@ -41,7 +41,17 @@ Parameters:
       Existing EC2 instance role name. If set, an additive managed policy lets the
       instance upload research artifacts to the bucket. Leave empty to skip.
 
+  CreateClaudeUser:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: >-
+      Create IAM user cql-claude-research (same permissions as the GitHub role) so
+      Claude Code sessions can run CQL-Research actions. Owner-approved 2026-10-20.
+      The access key is created by a human in the console, never by this stack.
+
 Conditions:
+  DoCreateClaudeUser: !Equals [!Ref CreateClaudeUser, "true"]
   DoCreateOidc: !Equals [!Ref CreateOidcProvider, "true"]
   HasInstanceRole: !Not [!Equals [!Ref InstanceRoleName, ""]]
 
@@ -117,7 +127,7 @@ Resources:
         parameters:
           action:
             type: String
-            allowedValues: [status, sync, download, pipeline, self-update]
+            allowedValues: [status, sync, download, pipeline, rescore, self-update]
           gitSha:
             type: String
             description: Commit on origin/main to run (40 hex chars).
@@ -243,6 +253,71 @@ Resources:
                   - iam:*
                 Resource: "*"
 
+  # Claude Code cloud sessions have no OIDC identity, so they use a dedicated
+  # IAM user. Its policy mirrors cql-research-least-privilege above: the fixed
+  # CQL-Research document on one instance, read-only artifacts, no shell.
+  ClaudeResearchPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Condition: DoCreateClaudeUser
+    Properties:
+      ManagedPolicyName: cql-claude-research-least-privilege
+      Description: Claude Code -> CQL-Research SSM document on one instance only.
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: RunFixedDocumentOnOneInstance
+            Effect: Allow
+            Action: ssm:SendCommand
+            Resource:
+              - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/CQL-Research
+              - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}
+          - Sid: ReadCommandResults
+            Effect: Allow
+            Action:
+              - ssm:GetCommandInvocation
+              - ssm:ListCommandInvocations
+              - ssm:ListCommands
+            Resource: "*"
+          - Sid: ReadArtifacts
+            Effect: Allow
+            Action: s3:GetObject
+            Resource:
+              - !Sub "${ArtifactsBucket.Arn}/runs/*"
+              - !Sub "${ArtifactsBucket.Arn}/ssm-output/*"
+          - Sid: ListArtifacts
+            Effect: Allow
+            Action: s3:ListBucket
+            Resource: !GetAtt ArtifactsBucket.Arn
+            Condition:
+              StringLike:
+                s3:prefix: ["runs/*", "ssm-output/*"]
+          - Sid: NeverShellOrSessions
+            Effect: Deny
+            Action:
+              - ssm:SendCommand
+            Resource: !Sub arn:${AWS::Partition}:ssm:*::document/*
+          - Sid: NeverInteractiveOrAutomation
+            Effect: Deny
+            Action:
+              - ssm:StartSession
+              - ssm:ResumeSession
+              - ssm:StartAutomationExecution
+              - ssm:CreateDocument
+              - ssm:UpdateDocument
+              - ssm:UpdateDocumentDefaultVersion
+              - ssm:PutParameter
+              - ec2:*
+              - iam:*
+            Resource: "*"
+
+  ClaudeResearchUser:
+    Type: AWS::IAM::User
+    Condition: DoCreateClaudeUser
+    Properties:
+      UserName: cql-claude-research
+      ManagedPolicyArns:
+        - !Ref ClaudeResearchPolicy
+
   InstanceArtifactsPolicy:
     Type: AWS::IAM::ManagedPolicy
     Condition: HasInstanceRole
@@ -269,3 +344,7 @@ Outputs:
     Value: !Ref ArtifactsBucket
   DocumentName:
     Value: !Ref ResearchDocument
+  ClaudeUserName:
+    Condition: DoCreateClaudeUser
+    Description: Create one access key for this user in the console and store it as Claude environment secrets.
+    Value: !Ref ClaudeResearchUser

@@ -71,6 +71,10 @@ def test_pipeline_records_complete_run(workspace):
     assert (runs[0] / "params.json").is_file() and rec["params"]["strategy_name"] == "EmaTrendV1"
     assert all(f["exists"] for f in rec["data"]["files"])
     assert len(rec["validation"]["gates"]) == 7
+    assert rec["validation"]["legacy"]["verdict"] in ("PASS", "FAIL")
+    assert all("sharpe_daily" in m and m["starting_balance"] for m in rec["stages"].values())
+    header = (runs[0] / "trades.csv").read_text().splitlines()[0]
+    assert header == "stage,pair,open_date,close_date,profit_ratio,profit_abs"
     assert (runs[0] / "summary.md").is_file()
     assert rec["run_id"] in (workspace["research"] / "RUNS.md").read_text()
     assert not (workspace["strategies"] / "EmaTrendV1.json").exists(), "params file must not linger"
@@ -116,3 +120,18 @@ def test_import_run(workspace, tmp_path):
     assert (other / "runs" / run_id / "run.json").is_file()
     assert run_id in (other / "RUNS.md").read_text()
     assert _research(ws, "import-run", str(src)).returncode != 0, "double import must be refused"
+
+
+def test_rescore_reproduces_pipeline_verdict(workspace):
+    proc = _research(workspace, "pipeline", "EmaTrendV1", "--no-hyperopt")
+    assert proc.returncode in (0, 1), proc.stdout[-3000:] + proc.stderr[-3000:]
+    run_id = proc.stdout.strip().splitlines()[-1].removeprefix("CQL_RUN_ID=")
+    run_dir = workspace["research"] / "runs" / run_id
+    rec = json.loads((run_dir / "run.json").read_text())
+
+    assert _research(workspace, "rescore").returncode == 0
+    r = json.loads((run_dir / "rescore.json").read_text())
+    assert r["status"] == "OK" and set(r["sources"].values()) == {"result zip (sha256 verified)"}
+    assert r["verdict"] == rec["verdict"] and r["reproduces_original_verdict"]
+    assert r["bootstrap_daily_mean_ci95"] == rec["validation"]["bootstrap_daily_mean_ci95"]
+    assert r["sharpe"]["oos_daily"] == rec["stages"]["oos"]["sharpe_daily"]
