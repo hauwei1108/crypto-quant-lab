@@ -189,6 +189,12 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Record: [runs/20261020-063532_TurtleRegimeV2/summary.md](runs/20261020-063532_TurtleRegimeV2/summary.md)
 - Failed gates:
   - oos_bootstrap_daily_mean_ci_lower: -0.0001332113397878292 not > 0.0
+- Analysis (why it failed, what to try or never retry):
+  - Closest run so far: daily-mean CI lower −1.33 bp/day (V1 `20261019-134013_TurtleRegimeV1` −2.25), daily Sharpe 1.05 → 1.10, profit +103% → +111%, max DD 21.6% → 20.3%. Same 71 trades as V1. Still below 6-pair buy-and-hold (+151.7%).
+  - Sizing barely bound: median OOS stake BTC 189 USDT vs alts 155–190 USDT (slot ≈ equity/6), so the 50% target rarely cut a position in 2023–25. Most of the change vs V1 is the total-equity slot, not volatility scaling (inferred).
+  - Only 49 of 731 OOS days have a booked P&L and the 5 largest trades are 111% of total profit; CI lower by mean block 1/5/10/20 days: −0.44 / −0.78 / −1.33 / −2.03 bp. The test has about 50 effective observations, which is the binding limit.
+  - **Decision: do not tune the vol target or windows on OOS.**
+
 ## 20261020-063657_TurtleRegimeV3 — TurtleRegimeV3 v1.0.0
 
 - Verdict: FAIL (pipeline-no-hyperopt)
@@ -197,6 +203,12 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Record: [runs/20261020-063657_TurtleRegimeV3/summary.md](runs/20261020-063657_TurtleRegimeV3/summary.md)
 - Failed gates:
   - oos_bootstrap_daily_mean_ci_lower: -0.00010178060846290638 not > 0.0
+- Analysis (why it failed, what to try or never retry):
+  - BTC filter removed 4 OOS trades (71 → 67) and 14 IS trades; CI lower −1.33 → −1.02 bp/day, daily Sharpe 1.10 → 1.12, max DD 20.3% → 21.4%. A marginal change, inside noise. Legacy per-trade gate passes (+0.1%) but it is not the verdict.
+  - Matches the community finding that a market-regime filter does little for return; here it did not reduce drawdown either, because TurtleRegime already requires the pair above its own 50-day EMA.
+  - 46 of 731 OOS days carry P&L; top 5 trades = 107% of profit. CI lower by block 1/5/10/20: −0.21 / −0.68 / −1.02 / −1.98 bp.
+  - **Decision: stop the TurtleRegime line.** Four OOS tests (V1 ×2, V2, V3); further variants on the same window are p-hacking.
+
 ## 20261020-063915_TsMomentumV3 — TsMomentumV3 v1.0.0
 
 - Verdict: FAIL (pipeline-no-hyperopt)
@@ -205,4 +217,7 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Record: [runs/20261020-063915_TsMomentumV3/summary.md](runs/20261020-063915_TsMomentumV3/summary.md)
 - Failed gates:
   - oos_bootstrap_daily_mean_ci_lower: -0.00024252944541244134 not > 0.0
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - Sizing helped more here than on TurtleRegime: vs `20261019-132931_TsMomentumV2` (6 pairs) daily Sharpe 1.04 → 1.22 (highest so far), profit +81.6% → +106.7%, max DD 24.9% → 16.2%, CI lower −4.40 → −2.43 bp/day. Same 111 trades.
+  - Still FAIL on the daily CI. Only 88 of 732 days carry P&L and the top 5 trades are 112% of profit. CI lower by block 1/5/10/20: −0.00 / −1.74 / −2.43 / −3.68 bp, so the result depends on how much cross-day dependence is assumed.
+  - **Decision: stop the TsMomentum line** (5 OOS tests). Vol sizing stays as a building block.
