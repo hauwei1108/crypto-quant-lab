@@ -277,4 +277,9 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - oos_stress_fee_profit_total: -0.12639023754 not > 0.0
   - oos_bootstrap_daily_mean_ci_lower: -0.0010388955270350297 not > 0.0
   - oos_to_is_daily_sharpe_ratio: 0.07262075273992463 not >= 0.3
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - No edge in either sample. IS +13.5% over 3.5 years with 48% drawdown (daily Sharpe 0.27); OOS −5.1%, PF 0.98, daily mean +0.14 bp/day with a 95% CI of about −10 to +13 bp/day (10-day blocks). Fails 6 of 7 gates.
+  - The short leg loses in both samples: IS −807 USDT (funding +297 received), OOS −277 (funding +56). The long leg earns IS +941 (funding −419) and OOS +226. The bottom-4 losers by 30-day return keep rebounding against the shorts, so there is no long-minus-short spread to harvest on these 20 coins.
+  - By half-year the two legs move against each other (2021H1 long +963 / short −609; 2022H1 long −593 / short +212), i.e. the book still carries market direction through the long leg's beta, and the short leg cancels it rather than adding spread.
+  - What did change as intended: P&L is spread over time (447 OOS days with booked P&L vs 208 for H14). Time clustering was the right diagnosis for H14, but removing it here also removed the return.
+  - **Decision: reject H16; do not tune lookback, top_k or rebalance on this OOS.** Cross-sectional momentum is documented on broad universes of hundreds of coins; 20 large, old coins that all survived to 2026 do not show it at 30 days.
