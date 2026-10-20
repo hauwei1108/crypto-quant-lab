@@ -142,7 +142,7 @@ def test_forward_freeze_matches_source_run():
     assert LOCK["research_verdict"] == run["verdict"] and not LOCK["promotion_eligible"]
     fwd = json.loads((REPO_ROOT / "forward" / "config.forward.json").read_text())
     research = json.loads((REPO_ROOT / "user_data" / "config.research.json").read_text())
-    assert fwd["dry_run"] is True and fwd["api_server"]["enabled"] is False
+    assert fwd["dry_run"] is True and "api_server" not in fwd
     for key in ("trading_mode", "stake_currency", "stake_amount", "max_open_trades", "dry_run_wallet"):
         assert fwd[key] == research[key], key
     assert fwd["exchange"]["pair_whitelist"] == research["exchange"]["pair_whitelist"]

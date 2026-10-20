@@ -15,7 +15,7 @@
 |---|---|
 | `FORWARD_LOCK.json` | 策略名、版本、`.py` 與 config 的 sha256、來源 run、研究判定 |
 | `strategies/TsMomentumV3.py` | 凍結的策略檔（與研究 run 的 sha256 相同） |
-| `config.forward.json` | 與 `user_data/config.research.json` 相同的幣池與資金（1000 USDT、24 槽），只改 bot 名稱、`initial_state: running`、資料庫路徑、關閉 api_server |
+| `config.forward.json` | 與 `user_data/config.research.json` 相同的幣池與資金（1000 USDT、24 槽），只改 bot 名稱、`initial_state: running`、資料庫路徑；沒有 `api_server` 區塊（不啟用） |
 | `runtime/`（gitignored，只在 EC2） | sqlite 交易資料庫、log、K 線、`started_at` |
 
 改策略或 config 一律是新版本：新的策略檔與新的 lock，重新開始計天數。
