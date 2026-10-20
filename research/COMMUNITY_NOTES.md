@@ -32,3 +32,23 @@ freqtrade.io 當時無法解析，官方文件改讀 GitHub 上的原始檔（`f
 - freqtrade/freqtrade-strategies 與 NostalgiaForInfinity 均為 **GPL-3.0**。複製或改寫其程式碼會使該檔案成為 GPL 衍生作品。
 - 本專案策略一律自行實作通用想法，並在 docstring 註明靈感來源，不複製第三方程式碼。
 - strat.ninja、Reddit、Discord 當時無法取得，未引用。
+
+## 2026-10-20 補充調查（9 個策略都 FAIL 之後）
+
+docs.freqtrade.io、strat.ninja、quantpedia.com 在沙箱 DNS 無法解析；Freqtrade 文件改讀 GitHub 原始檔。績效數字都是來源自稱，未重現。
+
+| 資源 | 授權 | 重點 |
+|---|---|---|
+| [freqtrade-strategies](https://github.com/freqtrade/freqtrade-strategies) | GPL-3.0 | README 自稱只是起點，無驗證 |
+| [NostalgiaForInfinity](https://github.com/iterativv/NostalgiaForInfinity) | GPL-3.0 | 5m 高頻，不適用本專案成本設定 |
+| [FreqAI 文件](https://github.com/freqtrade/freqtrade/blob/develop/docs/freqai.md) | GPL-3.0 | ML 框架，範例策略只是功能示範 |
+| [awesome-freqtrade](https://github.com/just-nilux/awesome-freqtrade) | 未標示 | Discord 程式片段合集，無策略 |
+| [strategy-callbacks.md](https://github.com/freqtrade/freqtrade/blob/develop/docs/strategy-callbacks.md) | GPL-3.0 | `custom_stake_amount`（部位大小）、`adjust_trade_position`（加減碼） |
+
+文獻（只讀摘要）：
+
+- Grobys et al. 2025（FMPM）：加密動能崩跌嚴重，波動率管理能降低崩跌。https://link.springer.com/article/10.1007/s11408-025-00474-9
+- Zarattini, Pagani & Barbon 2025（SFI RP 25-80）：多週期 Donchian 組合 + 25% 年化波動目標；自稱扣費 Sharpe > 1.5 *(unverified)*，且用到最高 2 倍槓桿（現貨做不到）。https://ideas.repec.org/p/chf/rpseri/rp2580.html
+- Baur et al. 2019（FRL 31）：加密的日曆效應不穩定，會隨時間消失。
+- Kozlowski et al. 2020：短期反轉主要在小型、低流動性幣；Zaremba et al. 2021 指大型幣日頻反而是動能。對我們 6 個大型幣，反轉的先驗弱。
+- 沒找到「現貨 long-only 風險調整後穩定贏過持有」的可靠證據；看起來贏的多半靠波動率縮放或槓桿。

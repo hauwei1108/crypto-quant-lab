@@ -1,6 +1,6 @@
 # 提案：`oos_bootstrap_mean_trade_ci_lower` gate 是否太嚴？
 
-- 狀態：**待人類決定**（本提案不修改 `validation_gates.json`）
+- 狀態：**人類於 2026-10-20 選 A（維持現狀）**。`validation_gates.json` 不變。
 - 起因：到目前為止 11 次 OOS run（9 個策略）全部 FAIL。其中 TsMomentum、TurtleRegime、CsMomentum、Donchian 等 4 個策略 7 次 run 只差這一關。
 - 問題：這是 gate 量錯了東西（對低勝率、肥右尾的趨勢策略不公平），還是策略真的沒有可證明的優勢？
 

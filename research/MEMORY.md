@@ -11,7 +11,7 @@ Last updated: 2026-10-19
 - 4h 第一輪（H4–H6）全部 FAIL，但 TsMomentumV1 只差 bootstrap gate，TurtleRegimeV1 只是樣本不足（見第 3 節）。
 - 擴大到 6 個交易對後，TsMomentumV2、TurtleRegimeV1、CsMomentumV1（強弱輪動）交易數都夠，但都只差 bootstrap gate，OOS 報酬都低於買入持有。下一步跑尚未測過的 1h 均值回歸（H2）與突破（H3）。
 - BollingerMeanReversionV1（1h 均值回歸）在真實資料 IS、OOS 都虧損，否定。DonchianBreakoutV1（1h 突破）OOS +37.5%，同樣只差 bootstrap gate。
-- 至今 9 個策略全部 FAIL，沒有一個 OOS 跑贏 6 對買入持有（+151.7%）。所有「只差 bootstrap」的策略都是同一形狀：勝率約 1/3、靠少數大單。下一步方向待人類決定（見第 5 節）。
+- 至今 9 個策略全部 FAIL，沒有一個 OOS 跑贏 6 對買入持有（+151.7%）。所有「只差 bootstrap」的策略都是同一形狀：勝率約 1/3、靠少數大單。人類已決定維持 gate 不變（見第 5 節 2026-10-20）。
 - Paper Trading：尚未指定策略（`paper/PAPER_LOCK.json` 為空）。
 
 ## 2. 固定研究設定
@@ -81,6 +81,7 @@ Last updated: 2026-10-19
 - 2026-10-19：6 對結果出來後，停止 TsMomentum 系列與 TurtleRegime 調參。理由：失敗原因是每筆報酬分佈的形狀（勝率 1/3、靠少數大單），不是參數；而且沒有一個 OOS 跑贏買入持有。下一個方向需要和趨勢不同的報酬來源（例如 6 個交易對之間的相對強弱輪動），另立假說。
 - 2026-10-19：開放策略透過 DataProvider 讀同一 whitelist、同一時間框架的其他交易對（依 `date` 對齊），用於橫截面排名；條件是 `tests/test_cross_sectional.py` 用假 DataProvider 驗證排名正確，且同時截斷所有交易對時沒有 lookahead。第一個使用者是 CsMomentumV1（H8）。
 - 2026-10-19：Bollinger（H2）否定、Donchian（H3）只差 bootstrap 之後，9 個策略全部 FAIL。long-only 趨勢/突破/輪動在這 6 對上都能賺錢但贏不了買入持有，單筆報酬分佈過寬，bootstrap 下界過不了 0。不放寬 gate；繼續在同一個 OOS 上試新想法會累積多重檢定。下一步方向（新想法類別、或由人類討論 gate 設計）交給人類決定。
+- 2026-10-20：**人類在 thread 決策卡選擇維持 bootstrap gate 不變**（提案見 `research/proposals/2026-10-20-bootstrap-gate.md`）。理由：每筆 bootstrap、Freqtrade p_value、日 Sharpe 推估 t 值三者一致，11 個 run 都不顯著；per-trade bootstrap 把 6 個相關交易對的交易當獨立樣本，反而偏寬。2 年 OOS 要過關約需 Sharpe 1.4，目前最好 0.62。下一步要找能大幅提高風險調整後報酬的想法（例如波動率目標部位縮放），不要再試同類 long-only 趨勢規則。
 
 ## 6. Holdout 使用紀錄
 
