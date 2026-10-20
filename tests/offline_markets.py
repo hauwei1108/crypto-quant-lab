@@ -5,7 +5,7 @@ on US runners). Backtesting only needs market precision/limits from the
 exchange, so tests stub exactly that. Never use for research runs.
 """
 
-# Approximation of Binance spot filters for the research pairs.
+# Approximation of Binance spot filters for the research pairs (futures below).
 OFFLINE_MARKETS = {
     "BTC/USDT": {
         "id": "BTCUSDT",
@@ -94,8 +94,35 @@ for _base, _amount, _price in (
     OFFLINE_MARKETS[f"{_base}/USDT"] = _spot_market(_base, _amount, _price)
 
 
+def _futures_market(spot: dict) -> dict:
+    base = spot["base"]
+    return dict(
+        spot,
+        id=f"{base}USDT",
+        symbol=f"{base}/USDT:USDT",
+        settle="USDT",
+        settleId="USDT",
+        type="swap",
+        spot=False,
+        swap=True,
+        contract=True,
+        linear=True,
+        inverse=False,
+        contractSize=1.0,
+        limits=dict(spot["limits"], leverage={"min": 1, "max": 20}),
+    )
+
+
+# Approximation of Binance USDT-M perpetuals (leverage tiers come from freqtrade's
+# bundled binance_leverage_tiers.json in dry-run).
+for _spot in list(OFFLINE_MARKETS.values()):
+    OFFLINE_MARKETS[f"{_spot['base']}/USDT:USDT"] = _futures_market(_spot)
+
+
 def offline_reload_markets(self, force: bool = False, *, load_leverage_tiers: bool = True):
     self._api.set_markets(OFFLINE_MARKETS)
     self._api_async.set_markets(OFFLINE_MARKETS)
     self._markets = self._api.markets
     self._last_markets_refresh = 1
+    if load_leverage_tiers and self.trading_mode.value == "futures":
+        self.fill_leverage_tiers()

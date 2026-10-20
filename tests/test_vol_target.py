@@ -1,4 +1,4 @@
-"""Volatility-target sizing (DonchianBreakoutV2, TurtleRegimeV2/V3, TsMomentumV3).
+"""Volatility-target sizing (DonchianBreakoutV2, TurtleRegimeV2/V3, TsMomentumV3, TsMomentumLsV1).
 
 The generic contract tests cover signals and lookahead; these check the stake
 callback and DonchianBreakoutV2's high-volatility entry filter. Synthetic data
@@ -12,7 +12,7 @@ from conftest import load_strategy
 from make_synthetic_data import make_ohlcv
 
 NAME = "DonchianBreakoutV2"
-VOL_TARGET = ["DonchianBreakoutV2", "TurtleRegimeV2", "TurtleRegimeV3", "TsMomentumV3"]
+VOL_TARGET = ["DonchianBreakoutV2", "TurtleRegimeV2", "TurtleRegimeV3", "TsMomentumV3", "TsMomentumLsV1"]
 CANDLES_PER_YEAR = {"1h": 24 * 365, "4h": 6 * 365}
 
 

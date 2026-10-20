@@ -2,18 +2,19 @@
 
 import numpy as np
 import pytest
-from conftest import STRATEGIES, STRATEGY_DIR, load_strategy
+from conftest import FUTURES_STRATEGIES, STRATEGIES, STRATEGY_DIR, load_strategy
 from make_synthetic_data import make_ohlcv
 
-SIGNAL_COLS = ["enter_long", "exit_long"]
+SIGNAL_COLS = ["enter_long", "exit_long", "enter_short", "exit_short"]
 
 
 def _analyze(strategy, df):
-    meta = {"pair": "BTC/USDT"}
+    meta = {"pair": "BTC/USDT:USDT" if strategy.can_short else "BTC/USDT"}
     df = strategy.advise_indicators(df.copy(), meta)
     df = strategy.advise_entry(df, meta)
     df = strategy.advise_exit(df, meta)
-    df[SIGNAL_COLS] = df[SIGNAL_COLS].fillna(0).astype(int)
+    for col in SIGNAL_COLS:
+        df[col] = df[col].fillna(0).astype(int) if col in df else 0
     return df
 
 
@@ -39,7 +40,12 @@ def test_every_strategy_file_is_listed():
 def test_strategy_contract(name):
     s = load_strategy(name)
     assert s.INTERFACE_VERSION == 3
-    assert s.can_short is False, "spot research is long-only"
+    if name in FUTURES_STRATEGIES:
+        assert s.can_short is True, "futures research strategies are the ones that short"
+        lev = s.leverage("BTC/USDT:USDT", None, 100.0, 3.0, 20.0, None, "short")
+        assert lev == 1.0, "futures research runs at 1x (CLAUDE.md rule 1)"
+    else:
+        assert s.can_short is False, "spot research is long-only"
     assert s.timeframe in ALLOWED_TIMEFRAMES, "timeframe must be one downloaded in splits.json"
     assert -0.25 <= s.stoploss < 0, "stoploss must be set and bounded"
     assert s.version() and s.version().count(".") == 2, "version() must return semver"
@@ -52,6 +58,9 @@ def test_strategy_generates_entries_and_exits(name, candles_by_tf):
     df = _analyze(strategy, candles_by_tf[strategy.timeframe])
     assert df["enter_long"].sum() > 0
     assert df["exit_long"].sum() > 0
+    if strategy.can_short:
+        assert df["enter_short"].sum() > 0
+        assert df["exit_short"].sum() > 0
 
 
 @pytest.mark.parametrize("name", STRATEGIES)
@@ -64,7 +73,7 @@ def test_no_lookahead_by_truncation(name, candles_by_tf):
     strategy = load_strategy(name)
     candles = candles_by_tf[strategy.timeframe]
     full = _analyze(strategy, candles)
-    signal_rows = full.index[(full["enter_long"] == 1) | (full["exit_long"] == 1)]
+    signal_rows = full.index[full[SIGNAL_COLS].eq(1).any(axis=1)]
     rows = sorted(set(signal_rows[signal_rows >= strategy.startup_candle_count][:40]) | {600, 900, 1200})
     numeric = list(full.select_dtypes(include="number").columns)
     for i in rows:

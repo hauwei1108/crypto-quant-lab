@@ -14,6 +14,7 @@ Last updated: 2026-10-20
 - 至今 9 個策略全部 FAIL，沒有一個 OOS 跑贏 6 對買入持有（+151.7%）。所有「只差 bootstrap」的策略都是同一形狀：勝率約 1/3、靠少數大單。人類已決定維持 gate 不變（見第 5 節 2026-10-20）。
 - 2026-10-20 以每日權益曲線量尺重新打分 12 個 OOS run（`research/RESCORE.md`）：仍全部 FAIL，舊判定全部重現。排名大幅變動：4h 低頻策略升到前段（TsMomentumV2、TurtleRegimeV1），1h Donchian 掉到中段。最接近過關的是 `20261019-134013_TurtleRegimeV1`：只差日均報酬 CI 下界（−2.25 bp/天），日 Sharpe 1.05。
 - 2026-10-20 第 2 輪（H10–H12，4h 加波動率縮放、BTC 過濾）三個全部 FAIL，只差日均報酬 CI 下界。最接近的是 `20261020-063657_TurtleRegimeV3`（−1.02 bp/天）；日 Sharpe 最高的是 `20261020-063915_TsMomentumV3`（1.22）。瓶頸是有效樣本數：OOS 只有約 50–90 天有損益入帳，前 5 筆交易佔總獲利 100% 以上。
+- 2026-10-20 人類選擇改做期貨多空（1 倍、隔離保證金、仍是 dry-run）；第一個假說 H13 TsMomentumLsV1。
 - Paper Trading：尚未指定策略（`paper/PAPER_LOCK.json` 為空）。
 
 ## 2. 固定研究設定
@@ -30,6 +31,7 @@ Last updated: 2026-10-20
 | 壓力手續費 | 0.20%/邊（近似滑價 + 價差） | `splits.json` |
 | 資金配置 | 1000 USDT, max_open_trades 6（每個交易對約 1/6），stake unlimited；2026-10-19 前為 2 | config |
 | 驗證門檻 | 見 `validation_gates.json` | |
+| 期貨（`can_short = True` 的策略） | Binance USDT-M 永續，同 6 個幣（`BTC/USDT:USDT` …），1 倍、隔離保證金；手續費 0.05%/邊（taker），壓力 0.15%/邊；資金費率由 freqtrade 依下載的歷史收取；期間與 gate 和現貨相同 | `splits.json` 的 `futures`、`config.research.futures.json` |
 
 ## 3. 已確認事實（必須引用 run_id）
 
@@ -72,6 +74,7 @@ Last updated: 2026-10-20
 | H10 | TurtleRegimeV1 的進出場不變，部位依 14 天實現波動（4h log 報酬）縮放到 50% 年化波動目標（上限一個等權槽位）；在每日權益曲線量尺下提高 OOS 日 Sharpe，使日均報酬 block bootstrap CI 下界 > 0（0.2%/邊成本） | TurtleRegimeV2 | **FAIL**：只差日均 CI（`20261020-063532_TurtleRegimeV2`，−1.33 bp/天）；不調參 |
 | H11 | H10 再加 BTC 市場狀態過濾：BTC/USDT 收盤在約 50 天 SMA（4h 300 根）之上才新進場，出場不變；去掉逆大盤的 alt 突破，使日均報酬 CI 下界 > 0 | TurtleRegimeV3 | **FAIL**：只差日均 CI（`20261020-063657_TurtleRegimeV3`，−1.02 bp/天）；TurtleRegime 系列停止 |
 | H12 | TsMomentumV2 的進出場不變，加上與 H10 相同的波動率縮放；使日均報酬 CI 下界 > 0 | TsMomentumV3 | **FAIL**：只差日均 CI（`20261020-063915_TsMomentumV3`，−2.43 bp/天，日 Sharpe 1.22）；TsMomentum 系列停止 |
+| H13 | TsMomentumV3 的多頭規則加上鏡像空頭（30 天報酬 < −3% 且收盤 < 約 50 天 SMA 做空，回到 > +3% 回補），USDT-M 永續 1 倍、同樣波動率縮放；空頭期增加獨立的損益事件，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率） | TsMomentumLsV1 | 待測（預設參數，不跑 hyperopt；需先在 EC2 下載期貨資料） |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -115,6 +118,13 @@ Last updated: 2026-10-20
 - 2026-10-20：H10–H12 全部 FAIL（見第 3 節）。停止 TurtleRegime 與 TsMomentum 系列，不依 OOS 調波動目標、視窗或過濾。同一段 OOS 已用 15 次，即使下一個變體剛好過關也不可信。
   - 結論：在這 6 個高度相關的幣、2 年 OOS、平倉日記帳下，long-only 4h 趨勢的 OOS 只有約 50–90 個有損益的日子，前 5 筆交易就是全部獲利。改規則、加過濾、調部位都只能把 CI 下界從 −2 到 −4 bp 推到 −1 bp 附近，推不過 0。
   - 建議下一步（交給人類決定）：先擴大幣池（例如 Binance 現貨流動性前 20–30 名、2020 年前上市），增加獨立的進出場事件，仍是現貨 long-only、不違反絕對規則；需改 `splits.json` 並注意倖存者偏差。期貨做空要改 CLAUDE.md 規則 1（`trading_mode: spot`），且要加資金費率模型，優先序較低。另一個選項是補逐日盯市後重新打分，讓持倉期間的波動進入日報酬，量尺更誠實，但不會增加獨立事件。
+
+- 2026-10-20：**人類在 thread 決策卡選擇「期貨做空」**（另外三個選項：擴大幣池、補逐日盯市、停止）。CLAUDE.md 規則 1 改為「永遠 dry-run、不加槓桿；`trading_mode` 為 `spot` 或 `futures` + `isolated`；`leverage()` 只能回傳 1」，`check_safety.py` 同步檢查。
+  - 機制：`can_short = True` 的策略由 `research.py` 自動改用 `config.research.futures.json` 與 `splits.json` 的 `futures` 區塊（交易對加 `:USDT`、成本 0.05% / 0.15%），run.json 記 `data.market`；`trades.csv` 新增 `is_short`、`funding_fees` 欄。`research.py download` 預設同時下載現貨與期貨（期貨含 1h mark 價與資金費率）。
+  - 第一個假說 H13（TsMomentumLsV1）沿用至今日 Sharpe 最高的 TsMomentumV3 規則，只加空頭一側。和 TsMomentumV3 比，成本也不同（期貨手續費較低、另有資金費率），所以差距不全是空頭的貢獻；分析時要在同一個 run 裡分開看多、空兩邊（`is_short`）。
+  - 多重檢定：同一段 OOS 第 16 次檢驗，看過現貨結果後設計，PASS 也須 holdout 確認。
+  - 待確認：部分永續合約 2020 年初才上市，IS 開頭可能缺資料，下載後用 `list-data` 確認並記錄。
+  - 旁注：freqtrade 2026.9 回測輸出已有「Sharpe (daily wallet balance)」，可作為之後補逐日盯市的參考（未驗證其算法）。
 
 ## 6. Holdout 使用紀錄
 

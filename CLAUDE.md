@@ -6,7 +6,7 @@ Freqtrade 加密貨幣量化**研究**專案。目標是可重複、可稽核的
 
 ## 絕對規則（違反任何一條都必須停止並回報）
 
-1. **永遠 Dry-run**：所有 config `dry_run: true`、`trading_mode: spot`。不得啟用 Live Trading，不得加入真實交易所 API Key。
+1. **永遠 Dry-run，不加槓桿**：所有 config `dry_run: true`；`trading_mode` 只能是 `spot`，或 `futures` 搭配 `margin_mode: isolated`（研究多空用，2026-10-20 人類同意）。期貨策略的 `leverage()` 只能回傳 1。不得啟用 Live Trading，不得加入真實交易所 API Key。
 2. **不提交機密**：密碼、Token、JWT、API Key、`.env` 一律不進 git。需要時用環境變數 `FREQTRADE__...` 在 EC2 上注入。
 3. **不修改 Freqtrade 核心**：只用官方 Docker image `freqtradeorg/freqtrade:2026.9`（CI 用 `freqtrade==2026.9`）。不 fork、不 patch、不 monkeypatch（`tests/offline_markets.py` 僅限測試）。
 4. **不碰 AI Quant Lab**：EC2 上只能動 `/opt/crypto-quant-lab`。不得執行影響其他容器的指令（`docker system prune`、`docker stop $(docker ps -q)`、對其他 compose project 的 `down/restart`）。
@@ -23,6 +23,7 @@ CLAUDE.md                     本檔
 docker-compose.research.yml   研究用 one-shot 容器（project: cql-research，無 port，1.5 GiB / 1 CPU 上限）
 user_data/
   config.research.json        研究 config（dry-run、spot、Binance、USDT、6 個交易對見 splits.json、無 key）
+  config.research.futures.json 期貨研究 config（dry-run、USDT-M 永續、1 倍隔離保證金、無 key）；can_short = True 的策略自動使用
   strategies/<Name>V<n>.py    策略；檔名 = 類別名；version() 回傳 semver
 scripts/
   research.py                 研究 CLI（download / pipeline / backtest / index），只用標準函式庫

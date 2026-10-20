@@ -39,7 +39,9 @@ def _edit_config(repo, **changes):
     "changes",
     [
         {"dry_run": False},
-        {"trading_mode": "futures"},
+        {"trading_mode": "futures"},  # margin_mode "" (not isolated)
+        {"trading_mode": "futures", "margin_mode": "cross"},
+        {"trading_mode": "margin"},
         {"exchange__key": "abc"},
         {"exchange__secret": "abc"},
     ],
@@ -47,6 +49,43 @@ def _edit_config(repo, **changes):
 def test_config_violations_detected(mini_repo, changes):
     _edit_config(mini_repo, **changes)
     assert run_checks(mini_repo)
+
+
+def test_isolated_futures_config_allowed(mini_repo):
+    _edit_config(mini_repo, trading_mode="futures", margin_mode="isolated")
+    assert run_checks(mini_repo) == []
+    _edit_config(mini_repo, dry_run=False)
+    assert run_checks(mini_repo), "futures must still be dry-run"
+
+
+LEVERAGE_SRC = """class S:
+    can_short = True
+
+    def leverage(
+        self, pair, current_time, current_rate, proposed_leverage, max_leverage, entry_tag, side, **kw
+    ) -> float:
+{body}
+
+    def version(self):
+        return "1.0.0"
+"""
+
+
+@pytest.mark.parametrize(
+    "body, ok",
+    [
+        ("        return 1.0", True),
+        ("        return 1  # 1x", True),
+        ("        return 3.0", False),
+        ("        return proposed_leverage", False),
+        ("        if side == 'short':\n            return 2.0\n        return 1.0", False),
+    ],
+)
+def test_strategy_leverage_must_be_1x(mini_repo, body, ok):
+    strategies = mini_repo / "user_data" / "strategies"
+    strategies.mkdir()
+    (strategies / "S.py").write_text(LEVERAGE_SRC.format(body=body))
+    assert (run_checks(mini_repo) == []) is ok
 
 
 @pytest.mark.parametrize(

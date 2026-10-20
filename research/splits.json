@@ -1,5 +1,5 @@
 {
-    "_comment": "Fixed research periods. Changing these invalidates comparisons with earlier runs; record the change in research/MEMORY.md.",
+    "_comment": "Fixed research periods. Changing these invalidates comparisons with earlier runs; record the change in research/MEMORY.md. The futures block (2026-10-20) overrides pairs and costs for strategies with can_short = True; periods are shared.",
     "exchange": "binance",
     "pairs": ["BTC/USDT", "ETH/USDT", "BNB/USDT", "XRP/USDT", "ADA/USDT", "LTC/USDT"],
     "timeframes": ["1h", "4h"],
@@ -13,5 +13,13 @@
         "fee": 0.001,
         "stress_fee": 0.002,
         "note": "Binance spot taker 0.10% per side, no BNB discount. stress_fee (0.20%/side) approximates slippage + spread; no separate slippage model."
+    },
+    "futures": {
+        "pairs": ["BTC/USDT:USDT", "ETH/USDT:USDT", "BNB/USDT:USDT", "XRP/USDT:USDT", "ADA/USDT:USDT", "LTC/USDT:USDT"],
+        "costs": {
+            "fee": 0.0005,
+            "stress_fee": 0.0015,
+            "note": "Binance USDT-M perpetual taker 0.05% per side, no BNB discount, 1x isolated margin. stress_fee (0.15%/side) adds the same 0.10% slippage + spread allowance as spot. Funding is charged by freqtrade from downloaded funding-rate history."
+        }
     }
 }

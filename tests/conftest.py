@@ -16,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 STRATEGY_DIR = REPO_ROOT / "user_data" / "strategies"
 RESEARCH_CONFIG = REPO_ROOT / "user_data" / "config.research.json"
+FUTURES_CONFIG = REPO_ROOT / "user_data" / "config.research.futures.json"
 
 from offline_markets import offline_reload_markets  # noqa: E402
 
@@ -27,9 +28,7 @@ def offline_markets(monkeypatch):
     monkeypatch.setattr(Exchange, "reload_markets", offline_reload_markets)
 
 
-@pytest.fixture(scope="session")
-def synthetic_datadir(tmp_path_factory) -> Path:
-    datadir = tmp_path_factory.mktemp("synthetic") / "binance"
+def _make_synthetic(datadir: Path, trading_mode: str) -> Path:
     subprocess.run(
         [
             sys.executable,
@@ -43,10 +42,20 @@ def synthetic_datadir(tmp_path_factory) -> Path:
             "--timeframes",
             "1h",
             "4h",
+            "--trading-mode",
+            trading_mode,
         ],
         check=True,
     )
     return datadir
+
+
+@pytest.fixture(scope="session")
+def synthetic_datadir(tmp_path_factory) -> Path:
+    """Spot and futures synthetic data side by side (freqtrade keeps futures in a subdir)."""
+    datadir = tmp_path_factory.mktemp("synthetic") / "binance"
+    _make_synthetic(datadir, "spot")
+    return _make_synthetic(datadir, "futures")
 
 
 STRATEGIES = [
@@ -62,7 +71,13 @@ STRATEGIES = [
     "TurtleRegimeV2",
     "TurtleRegimeV3",
     "TsMomentumV3",
+    "TsMomentumLsV1",
 ]
+FUTURES_STRATEGIES = {"TsMomentumLsV1"}  # can_short = True -> USDT-M futures, 1x
+
+
+def config_for(name: str) -> Path:
+    return FUTURES_CONFIG if name in FUTURES_STRATEGIES else RESEARCH_CONFIG
 
 
 def load_strategy(name: str):
@@ -70,7 +85,7 @@ def load_strategy(name: str):
 
     from freqtrade.resolvers import StrategyResolver
 
-    config = json.loads(RESEARCH_CONFIG.read_text())
+    config = json.loads(config_for(name).read_text())
     config.update(
         {"strategy": name, "strategy_path": str(STRATEGY_DIR), "user_data_dir": REPO_ROOT / "user_data"}
     )
