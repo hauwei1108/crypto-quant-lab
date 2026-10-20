@@ -167,3 +167,13 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Closest yet on frequency, still FAIL on the per-trade bootstrap only (CI lower -0.19%). OOS +37.5% (PF 1.18, max DD 21.4%, 666 trades, win rate 34%) against 6-pair buy-and-hold +151.7%; IS +146.6% with PF 1.11 and max DD 64%, so the edge is thin in both periods.
   - Same shape as the 4h trend family: about one winner in three, gains carried by a fat right tail, mean trade too small relative to its spread for the bootstrap to clear 0. Stress fee cuts OOS from +37.5% to +10.7%, so most of the edge is eaten by costs at 0.9 trades/day.
   - **Decision: do not tune this on OOS.** A hyperopt on IS is allowed but unlikely to fix the bootstrap gate given IS PF 1.11; lower priority than a new idea class.
+
+## 20261020-020907_DonchianBreakoutV2 — DonchianBreakoutV2 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H9: Donchian 1h with vol-target sizing (50% annual target, no entry above 100% vol) lifts OOS risk-adjusted return and per-trade CI lower bound above 0 (6 pairs)
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261020-020907_DonchianBreakoutV2/summary.md](runs/20261020-020907_DonchianBreakoutV2/summary.md)
+- Failed gates:
+  - oos_bootstrap_mean_trade_ci_lower: -0.0018313359047128163 not > 0.0
+- Analysis (why it failed, what to try or never retry): _pending_
