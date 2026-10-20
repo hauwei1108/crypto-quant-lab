@@ -59,6 +59,7 @@ class Settings:
         self.runner = os.environ.get("CQL_RUNNER", "docker")
         self.freqtrade_cmd = shlex.split(os.environ.get("CQL_FREQTRADE_CMD", "freqtrade"))
         self.config = os.environ.get("CQL_CONFIG", "user_data/config.research.json")
+        self.futures_config = os.environ.get("CQL_FUTURES_CONFIG", "user_data/config.research.futures.json")
         self.userdir = os.environ.get("CQL_USERDIR", "user_data")
         self.strategy_path = os.environ.get("CQL_STRATEGY_PATH", "user_data/strategies")
         self.splits_file = REPO_ROOT / os.environ.get("CQL_SPLITS", "research/splits.json")
@@ -67,6 +68,9 @@ class Settings:
 
     def path(self, rel: str) -> Path:
         return REPO_ROOT / rel
+
+    def config_for(self, market: str) -> str:
+        return self.futures_config if market == "futures" else self.config
 
 
 # --------------------------------------------------------------------------- helpers
@@ -159,11 +163,18 @@ def strategy_info(settings: Settings, name: str) -> Dict[str, Any]:
     }
 
 
-def data_fingerprint(settings: Settings, exchange: str, pairs: List[str], timeframe: str) -> list:
+def data_fingerprint(
+    settings: Settings, exchange: str, pairs: List[str], timeframe: str, market: str = "spot"
+) -> list:
     datadir = settings.path(settings.userdir) / "data" / exchange
+    if market == "futures":
+        datadir, suffix = datadir / "futures", "-futures"
+    else:
+        suffix = ""
     files = []
     for pair in pairs:
-        f = datadir / f"{pair.replace('/', '_')}-{timeframe}.feather"
+        stem = pair.replace("/", "_").replace(":", "_")
+        f = datadir / f"{stem}-{timeframe}{suffix}.feather"
         files.append(
             {
                 "file": f.name,
@@ -191,7 +202,9 @@ def set_params(settings: Settings, strategy: str, params_file: Optional[Path]) -
 # --------------------------------------------------------------------------- freqtrade steps
 
 
-def run_backtest(settings: Settings, strategy: str, timerange: str, fee: float, outdir_rel: str) -> Path:
+def run_backtest(
+    settings: Settings, strategy: str, timerange: str, fee: float, outdir_rel: str, market: str = "spot"
+) -> Path:
     outdir = settings.path(outdir_rel)
     outdir.mkdir(parents=True, exist_ok=True)
     freqtrade(
@@ -199,7 +212,7 @@ def run_backtest(settings: Settings, strategy: str, timerange: str, fee: float, 
         [
             "backtesting",
             "--config",
-            settings.config,
+            settings.config_for(market),
             "--userdir",
             settings.userdir,
             "--strategy-path",
@@ -231,13 +244,14 @@ def run_hyperopt(
     jobs: int,
     min_trades: int,
     random_state: int,
+    market: str = "spot",
 ) -> str:
     freqtrade(
         settings,
         [
             "hyperopt",
             "--config",
-            settings.config,
+            settings.config_for(market),
             "--userdir",
             settings.userdir,
             "--strategy-path",
@@ -279,7 +293,9 @@ METRIC_KEYS = [
     "expectancy", "market_change", "p_value", "backtest_start", "backtest_end",
     "backtest_days", "trades_per_day", "starting_balance",
 ]  # fmt: skip
-TRADE_COLUMNS = ["stage", "pair", "open_date", "close_date", "profit_ratio", "profit_abs"]
+TRADE_COLUMNS = [
+    "stage", "pair", "open_date", "close_date", "profit_ratio", "profit_abs", "is_short", "funding_fees",
+]  # fmt: skip
 
 
 def summarize_stats(stats: Dict[str, Any], result_zip: Path) -> Dict[str, Any]:
@@ -528,6 +544,7 @@ def render_summary(rec: Dict[str, Any]) -> str:
         + (" (dirty working tree)" if rec["git"]["dirty"] else ""),
         f"- **Freqtrade:** {rec['environment']['freqtrade_version']} via {rec['environment']['runner']}",
         f"- **Hypothesis:** {rec.get('hypothesis') or 'n/a'}",
+        f"- **Market:** {rec['data'].get('market', 'spot')}",
         f"- **Pairs / timeframe:** {', '.join(rec['data']['pairs'])} / {rec['data']['timeframe']}",
         f"- **Costs:** fee {rec['costs']['fee']} per side; stress fee {rec['costs']['stress_fee']}. "
         + rec["costs"]["note"],
@@ -629,9 +646,33 @@ def save_record(settings: Settings, run_dir: Path, rec: Dict[str, Any]) -> None:
     print(f"CQL_RUN_ID={rec['run_id']}")  # parsed by deploy automation
 
 
+MARKETS = ("spot", "futures")
+
+
+def strategy_market(settings: Settings, strategy: str) -> str:
+    """Strategies that can short run on USDT-M futures (1x, isolated); all others on spot."""
+    validate_strategy_name(strategy)
+    path = settings.path(settings.strategy_path) / f"{strategy}.py"
+    if not path.is_file():
+        return "spot"
+    source = path.read_text(encoding="utf-8")
+    return "futures" if re.search(r"^\s+can_short\s*=\s*True\b", source, re.MULTILINE) else "spot"
+
+
+def market_splits(splits_cfg: Dict[str, Any], market: str) -> Dict[str, Any]:
+    """splits.json with the pairs/costs of one market (futures overrides the spot defaults)."""
+    if market not in MARKETS:
+        raise ValueError(f"unknown market {market!r}")
+    cfg = {k: v for k, v in splits_cfg.items() if k not in MARKETS}
+    if market == "futures":
+        cfg.update(splits_cfg["futures"])
+    cfg["market"] = market
+    return cfg
+
+
 def new_record(settings: Settings, strategy: str, run_type: str, hypothesis: Optional[str]) -> tuple:
     validate_strategy_name(strategy)
-    splits_cfg = load_json(settings.splits_file)
+    splits_cfg = market_splits(load_json(settings.splits_file), strategy_market(settings, strategy))
     run_id = f"{utc_now().strftime('%Y%m%d-%H%M%S')}_{strategy}"
     run_dir = settings.research_dir / "runs" / run_id
     run_dir.mkdir(parents=True, exist_ok=False)
@@ -647,6 +688,7 @@ def new_record(settings: Settings, strategy: str, run_type: str, hypothesis: Opt
         "environment": {"runner": settings.runner, "freqtrade_version": None},
         "data": {
             "exchange": splits_cfg["exchange"],
+            "market": splits_cfg["market"],
             "pairs": splits_cfg["pairs"],
             "timeframe": None,
             "splits": {},
@@ -675,38 +717,46 @@ def _prepare(settings: Settings, rec: Dict[str, Any], strategy: str, splits_cfg:
     rec["environment"]["freqtrade_version"] = freqtrade_version(settings)
     tf = _strategy_timeframe(settings, strategy)
     rec["data"]["timeframe"] = tf
-    rec["data"]["files"] = data_fingerprint(settings, splits_cfg["exchange"], splits_cfg["pairs"], tf)
+    rec["data"]["files"] = data_fingerprint(
+        settings, splits_cfg["exchange"], splits_cfg["pairs"], tf, splits_cfg["market"]
+    )
 
 
 # --------------------------------------------------------------------------- commands
 
 
 def cmd_download(settings: Settings, args: argparse.Namespace) -> int:
-    cfg = load_json(settings.splits_file)
-    freqtrade(
-        settings,
-        [
-            "download-data",
-            "--config",
-            settings.config,
-            "--userdir",
-            settings.userdir,
-            "--pairs",
-            *cfg["pairs"],
-            "--timeframes",
-            *(args.timeframes or cfg["timeframes"]),
-            "--timerange",
-            args.timerange or cfg["download_timerange"],
-            "--data-format-ohlcv",
-            "feather",
-            "--trading-mode",
-            "spot",
-        ],
-    )
-    freqtrade(
-        settings,
-        ["list-data", "--config", settings.config, "--userdir", settings.userdir, "--show-timerange"],
-    )
+    splits_cfg = load_json(settings.splits_file)
+    markets = MARKETS if args.market == "all" else (args.market,)
+    for market in markets:
+        cfg = market_splits(splits_cfg, market)
+        config = settings.config_for(market)
+        # Futures also fetch mark-price candles and funding rates (freqtrade default for
+        # --trading-mode futures); backtesting needs both to charge funding.
+        freqtrade(
+            settings,
+            [
+                "download-data",
+                "--config",
+                config,
+                "--userdir",
+                settings.userdir,
+                "--pairs",
+                *cfg["pairs"],
+                "--timeframes",
+                *(args.timeframes or cfg["timeframes"]),
+                "--timerange",
+                args.timerange or cfg["download_timerange"],
+                "--data-format-ohlcv",
+                "feather",
+                "--trading-mode",
+                market,
+            ],
+        )
+        freqtrade(
+            settings,
+            ["list-data", "--config", config, "--userdir", settings.userdir, "--show-timerange"],
+        )
     return 0
 
 
@@ -730,7 +780,7 @@ def cmd_pipeline(settings: Settings, args: argparse.Namespace) -> int:
 
         def stage(name: str, timerange: str, fee: float) -> Dict[str, Any]:
             set_params(settings, s, params_file)
-            zip_path = run_backtest(settings, s, timerange, fee, f"{bt_root}/{name}")
+            zip_path = run_backtest(settings, s, timerange, fee, f"{bt_root}/{name}", cfg["market"])
             stats = load_backtest_stats(zip_path, s)
             m = summarize_stats(stats, zip_path)
             m.update({"timerange": timerange, "fee": fee})
@@ -752,6 +802,7 @@ def cmd_pipeline(settings: Settings, args: argparse.Namespace) -> int:
                 args.jobs,
                 gates["oos_min_trades"],
                 args.random_state,
+                cfg["market"],
             )
             exported = params_target(settings, s)
             if not exported.is_file():
@@ -828,6 +879,7 @@ def cmd_backtest(settings: Settings, args: argparse.Namespace) -> int:
             timerange,
             fee,
             f"{settings.userdir}/backtest_results/{rec['run_id']}/{args.split}",
+            cfg["market"],
         )
         set_params(settings, args.strategy, None)
         m = summarize_stats(load_backtest_stats(zip_path, args.strategy), zip_path)
@@ -1066,6 +1118,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("download", help="download/append OHLCV for research pairs")
     p.add_argument("--timeframes", nargs="+")
     p.add_argument("--timerange")
+    p.add_argument("--market", choices=["all", *MARKETS], default="all")
     p.set_defaults(func=cmd_download)
 
     p = sub.add_parser("pipeline", help="IS backtest -> hyperopt(IS) -> OOS + stress -> gates -> record")

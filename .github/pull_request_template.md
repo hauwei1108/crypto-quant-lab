@@ -19,7 +19,7 @@
 
 ## Safety checklist
 
-- [ ] All configs `dry_run: true`, spot, no exchange keys
+- [ ] All configs `dry_run: true`, spot or 1x isolated futures, no exchange keys
 - [ ] No secrets / `.env` committed
 - [ ] `paper/` untouched (or: human promotion PR with label `paper-promotion-approved`)
 - [ ] No published ports except `127.0.0.1`

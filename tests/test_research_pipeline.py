@@ -20,6 +20,7 @@ def workspace(tmp_path, synthetic_datadir):
     strategies = tmp_path / "strategies"
     strategies.mkdir()
     shutil.copy(STRATEGY_DIR / "EmaTrendV1.py", strategies)
+    shutil.copy(STRATEGY_DIR / "TsMomentumLsV1.py", strategies)
     research = tmp_path / "research"
     (research / "runs").mkdir(parents=True)
 
@@ -74,7 +75,8 @@ def test_pipeline_records_complete_run(workspace):
     assert rec["validation"]["legacy"]["verdict"] in ("PASS", "FAIL")
     assert all("sharpe_daily" in m and m["starting_balance"] for m in rec["stages"].values())
     header = (runs[0] / "trades.csv").read_text().splitlines()[0]
-    assert header == "stage,pair,open_date,close_date,profit_ratio,profit_abs"
+    assert header == "stage,pair,open_date,close_date,profit_ratio,profit_abs,is_short,funding_fees"
+    assert rec["data"]["market"] == "spot"
     assert (runs[0] / "summary.md").is_file()
     assert rec["run_id"] in (workspace["research"] / "RUNS.md").read_text()
     assert not (workspace["strategies"] / "EmaTrendV1.json").exists(), "params file must not linger"
@@ -135,3 +137,17 @@ def test_rescore_reproduces_pipeline_verdict(workspace):
     assert r["verdict"] == rec["verdict"] and r["reproduces_original_verdict"]
     assert r["bootstrap_daily_mean_ci95"] == rec["validation"]["bootstrap_daily_mean_ci95"]
     assert r["sharpe"]["oos_daily"] == rec["stages"]["oos"]["sharpe_daily"]
+
+
+def test_futures_strategy_runs_on_futures(workspace):
+    proc = _research(workspace, "pipeline", "TsMomentumLsV1", "--no-hyperopt", "--hypothesis", "ci smoke")
+    assert proc.returncode in (0, 1), proc.stdout[-3000:] + proc.stderr[-3000:]
+    (run,) = (workspace["research"] / "runs").glob("*_TsMomentumLsV1")
+    rec = json.loads((run / "run.json").read_text())
+    assert rec["verdict"] in ("PASS", "FAIL")
+    assert rec["data"]["market"] == "futures"
+    assert rec["data"]["pairs"][0] == "BTC/USDT:USDT"
+    assert rec["costs"]["fee"] == 0.0005 and rec["stages"]["oos_stress"]["fee"] == 0.0015
+    assert all(f["exists"] for f in rec["data"]["files"])
+    rows = (run / "trades.csv").read_text().splitlines()[1:]
+    assert any(r.split(",")[6] == "True" for r in rows), "short trades must be recorded"

@@ -5,7 +5,11 @@ Requires freqtrade to be importable (CI / local venv / container).
 
 Usage:
     python scripts/make_synthetic_data.py --datadir /tmp/synth/binance \
-        --start 2024-01-01 --days 120
+        --start 2024-01-01 --days 120 [--trading-mode futures]
+
+Futures mode writes BTC/USDT:USDT-style futures candles (same prices as spot),
+plus the 1h mark-price candles and 8-hourly funding rates freqtrade needs to
+backtest futures.
 """
 
 from __future__ import annotations
@@ -45,24 +49,41 @@ def make_ohlcv(start: str, periods: int, freq: str, base: float, seed: int) -> p
     )
 
 
+FUNDING_RATE = 0.0001  # per 8h settlement, a typical positive (longs pay) rate
+
+
+def write_futures_extras(handler, pair: str, start: str, days: int, base: float, seed: int) -> None:
+    mark = make_ohlcv(start, days * 24, "1h", base, seed)
+    handler.ohlcv_store(pair, "1h", mark, CandleType.MARK)
+    dates = pd.date_range(start=start, periods=days * 3, freq="8h", tz="UTC")
+    funding = pd.DataFrame({"date": dates, "funding_rate": FUNDING_RATE})
+    handler.ohlcv_store(pair, "1h", funding, CandleType.FUNDING_RATE)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--datadir", required=True)
     parser.add_argument("--start", default="2024-01-01")
     parser.add_argument("--days", type=int, default=120)
     parser.add_argument("--timeframes", nargs="+", default=["1h"])
+    parser.add_argument("--trading-mode", choices=["spot", "futures"], default="spot")
     args = parser.parse_args()
+    futures = args.trading_mode == "futures"
 
     datadir = Path(args.datadir)
     datadir.mkdir(parents=True, exist_ok=True)
     handler = get_datahandler(datadir, "feather")
     freq_map = {"1h": ("1h", 24), "4h": ("4h", 6)}
-    for seed, (pair, base) in enumerate(PAIRS.items()):
+    for seed, (spot_pair, base) in enumerate(PAIRS.items()):
+        pair = f"{spot_pair}:USDT" if futures else spot_pair
+        candle_type = CandleType.FUTURES if futures else CandleType.SPOT
         for tf in args.timeframes:
             freq, per_day = freq_map[tf]
             df = make_ohlcv(args.start, args.days * per_day, freq, base, seed)
-            handler.ohlcv_store(pair, tf, df, CandleType.SPOT)
+            handler.ohlcv_store(pair, tf, df, candle_type)
             print(f"wrote synthetic {pair} {tf}: {len(df)} candles")
+        if futures:
+            write_futures_extras(handler, pair, args.start, args.days, base, seed)
 
 
 if __name__ == "__main__":

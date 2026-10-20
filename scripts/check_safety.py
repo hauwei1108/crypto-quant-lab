@@ -2,7 +2,8 @@
 """Repository safety gate (stdlib only). Run by CI and before every research run.
 
 Enforces the non-negotiables from CLAUDE.md:
-  * every freqtrade config is dry_run=true, spot, with no exchange keys
+  * every freqtrade config is dry_run=true, spot or 1x isolated futures, with no
+    exchange keys; a strategy that overrides leverage() may only return 1
   * no secrets committed (credential patterns, non-empty password/token fields)
   * docker compose files publish no ports except on 127.0.0.1 and only mount
     paths inside this repo (never /opt/freqtrade, AI Quant Lab, docker.sock)
@@ -65,12 +66,32 @@ def check_config(rel: str, cfg: dict) -> List[str]:
     problems = []
     if cfg.get("dry_run") is not True:
         problems.append(f"{rel}: dry_run must be true (found {cfg.get('dry_run')!r})")
-    if cfg.get("trading_mode", "spot") != "spot":
-        problems.append(f"{rel}: trading_mode must be 'spot'")
+    mode = cfg.get("trading_mode", "spot")
+    if mode == "futures":
+        if cfg.get("margin_mode") != "isolated":
+            problems.append(f"{rel}: futures configs must use margin_mode 'isolated'")
+    elif mode != "spot":
+        problems.append(f"{rel}: trading_mode must be 'spot' or 'futures' (found {mode!r})")
     for section, field in SECRET_CONFIG_FIELDS:
         value = (cfg.get(section) or {}).get(field)
         if value not in (None, "", []):
             problems.append(f"{rel}: {section}.{field} must be empty in git (inject via env vars)")
+    return problems
+
+
+LEVERAGE_DEF = re.compile(
+    r"^    def leverage\(.*?(?=^    (?:async def|def|@)|^\S|\Z)", re.MULTILINE | re.DOTALL
+)
+RETURN_STMT = re.compile(r"\breturn\b([^\n#]*)")
+
+
+def check_strategy_leverage(rel: str, text: str) -> List[str]:
+    """Futures research runs at 1x: an overridden leverage() may only `return 1.0`."""
+    problems = []
+    for body in LEVERAGE_DEF.findall(text):
+        returns = [r.strip() for r in RETURN_STMT.findall(body)]
+        if not returns or any(r not in ("1", "1.0") for r in returns):
+            problems.append(f"{rel}: leverage() must only return 1.0 (no leverage in research)")
     return problems
 
 
@@ -157,6 +178,8 @@ def run_checks(root: Path) -> List[str]:
                 continue
             if is_freqtrade_config(data):
                 problems.extend(check_config(rel, data))
+        if path.suffix == ".py" and "strategies" in path.relative_to(root).parts:
+            problems.extend(check_strategy_leverage(rel, text))
         if name.startswith(("docker-compose", "compose")) and path.suffix in (".yml", ".yaml"):
             problems.extend(check_compose(rel, text))
     problems.extend(check_paper_lock(root))
