@@ -1,0 +1,133 @@
+{
+  "run_id": "20261019-123036_TsMomentumV1",
+  "strategy": "TsMomentumV1",
+  "rescored_at_utc": "2026-10-20T05:58:06+00:00",
+  "git_commit": "728d0a7ba0d404ca4662b85ba30bf1795f3e4230",
+  "original": {
+    "verdict": "FAIL",
+    "failure_reasons": [
+      "oos_bootstrap_mean_trade_ci_lower: -0.003666048778793466 not > 0.0"
+    ],
+    "bootstrap_mean_trade_ci95": [
+      -0.003666048778793466,
+      0.04458410433443242
+    ]
+  },
+  "gates_config": {
+    "_comment": "Out-of-sample gates. A run is PASS only if every gate passes. Loosening a gate must be justified in research/MEMORY.md. Since 2026-10-20 oos_bootstrap_mean_ci_lower applies to the mean DAILY return of the realized equity curve (stationary block bootstrap, mean block bootstrap_mean_block_days) and oos_to_is_sharpe_min_ratio to the annualized daily Sharpe; the per-trade versions are kept as legacy comparisons.",
+    "oos_min_trades": 30,
+    "oos_min_profit_total": 0.0,
+    "oos_min_profit_factor": 1.1,
+    "oos_max_drawdown_account": 0.25,
+    "oos_stress_min_profit_total": 0.0,
+    "oos_bootstrap_mean_ci_lower": 0.0,
+    "oos_to_is_sharpe_min_ratio": 0.3,
+    "bootstrap_samples": 10000,
+    "bootstrap_seed": 42,
+    "bootstrap_mean_block_days": 10
+  },
+  "status": "OK",
+  "sources": {
+    "is": "result zip (sha256 verified)",
+    "oos": "result zip (sha256 verified)",
+    "oos_stress": "result zip (sha256 verified)"
+  },
+  "verdict": "FAIL",
+  "failure_reasons": [
+    "oos_bootstrap_daily_mean_ci_lower: -0.0005519411588148509 not > 0.0"
+  ],
+  "gates": [
+    {
+      "gate": "oos_min_trades",
+      "value": 96,
+      "op": ">=",
+      "threshold": 30,
+      "passed": true
+    },
+    {
+      "gate": "oos_profit_total",
+      "value": 0.8278756284199998,
+      "op": ">",
+      "threshold": 0.0,
+      "passed": true
+    },
+    {
+      "gate": "oos_profit_factor",
+      "value": 1.698770445512468,
+      "op": ">=",
+      "threshold": 1.1,
+      "passed": true
+    },
+    {
+      "gate": "oos_max_drawdown_account",
+      "value": 0.22895665869045184,
+      "op": "<=",
+      "threshold": 0.25,
+      "passed": true
+    },
+    {
+      "gate": "oos_stress_fee_profit_total",
+      "value": 0.6643225461,
+      "op": ">",
+      "threshold": 0.0,
+      "passed": true
+    },
+    {
+      "gate": "oos_bootstrap_daily_mean_ci_lower",
+      "value": -0.0005519411588148509,
+      "op": ">",
+      "threshold": 0.0,
+      "passed": false
+    },
+    {
+      "gate": "oos_to_is_daily_sharpe_ratio",
+      "value": 0.703552577173451,
+      "op": ">=",
+      "threshold": 0.3,
+      "passed": true
+    }
+  ],
+  "bootstrap_daily_mean_ci95": [
+    -0.0005519411588148509,
+    0.002904529697087081
+  ],
+  "legacy": {
+    "verdict": "FAIL",
+    "gates": [
+      {
+        "gate": "oos_bootstrap_mean_trade_ci_lower",
+        "value": -0.003666048778793466,
+        "op": ">",
+        "threshold": 0.0,
+        "passed": false
+      },
+      {
+        "gate": "oos_to_is_sharpe_ratio",
+        "value": 0.7753844324847307,
+        "op": ">=",
+        "threshold": 0.3,
+        "passed": true
+      }
+    ],
+    "bootstrap_mean_trade_ci95": [
+      -0.003666048778793466,
+      0.04458410433443242
+    ]
+  },
+  "reproduces_original_verdict": true,
+  "sharpe": {
+    "is_freqtrade": 0.3782680433562119,
+    "oos_freqtrade": 0.29330315212486585,
+    "is_daily": 1.33760816353248,
+    "oos_daily": 0.9410776707015232
+  },
+  "oos_days": 732,
+  "block_ci_lower_sensitivity": {
+    "samples": 2000,
+    "by_mean_block_days": {
+      "1": -0.00030485132906328413,
+      "5": -0.0005672665014407177,
+      "20": -0.000588195160860663
+    }
+  }
+}
