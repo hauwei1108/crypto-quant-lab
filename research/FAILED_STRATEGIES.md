@@ -231,4 +231,8 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Failed gates:
   - oos_max_drawdown_account: 0.298647576158109 not <= 0.25
   - oos_bootstrap_daily_mean_ci_lower: -0.00078319901611964 not > 0.0
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - The short side lost money out of sample. OOS long leg: 110 trades, +786 USDT (funding −150). Short leg: 134 trades, −360 USDT (funding +33), win rate 31%. In IS the short leg was only +514 USDT against +3,070 for the long leg, so it never carried much edge.
+  - Combined OOS: +42.7%, PF 1.25, daily Sharpe 0.66 (TsMomentumV3 on spot: 1.22), daily CI lower −7.57 bp/day, max DD 29.9% (gate 25%). More P&L days (171 vs 88) but each one is worse on average.
+  - Funding is material for longs: −1,182 USDT in IS, about 28% of the long leg's gross profit. Longs on perps pay for leverage demand in bull markets, which is a structural cost against spot.
+  - **Decision: reject H13; do not tune the short rule on OOS.** Mirror-image trend shorts on these 6 coins lose in 2023–25 and are weak in IS too.
