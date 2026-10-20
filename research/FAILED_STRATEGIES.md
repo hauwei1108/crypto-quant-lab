@@ -236,3 +236,13 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Combined OOS: +42.7%, PF 1.25, daily Sharpe 0.66 (TsMomentumV3 on spot: 1.22), daily CI lower −7.57 bp/day, max DD 29.9% (gate 25%). More P&L days (171 vs 88) but each one is worse on average.
   - Funding is material for longs: −1,182 USDT in IS, about 28% of the long leg's gross profit. Longs on perps pay for leverage demand in bull markets, which is a structural cost against spot.
   - **Decision: reject H13; do not tune the short rule on OOS.** Mirror-image trend shorts on these 6 coins lose in 2023–25 and are weak in IS too.
+
+## 20261020-074142_TsMomentumV3 — TsMomentumV3 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H14: TsMomentumV3 unchanged on the 24-pair spot pool (one slot per pair); more independent entry/exit events lift the daily-mean CI lower bound above 0
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261020-074142_TsMomentumV3/summary.md](runs/20261020-074142_TsMomentumV3/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -0.00019364301556632762 not > 0.0
+- Analysis (why it failed, what to try or never retry): _pending_
