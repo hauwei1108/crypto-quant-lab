@@ -124,6 +124,10 @@ CQL-Research 文件（Command，schema 2.2）
 
    這個動作在 2026-10-19 經擁有者同意加入，代價是「合併到 main 的程式碼可以更新 EC2 上以 root 執行的入口腳本」，範圍只限 `/opt/crypto-quant-lab`。
 
+8. **Claude Code 專用身分（`cql-claude-research`）：** stack 參數 `CreateClaudeUser=true`（預設）會建立 IAM user `cql-claude-research`，權限與 `cql-github-research` 相同（只能對這台 EC2 送 `CQL-Research` 固定動作、讀 bucket 的 `runs/*` 與 `ssm-output/*`，明確 Deny shell、session、IAM、EC2）。stack 不建立金鑰：由人類在 IAM 主控台替這個 user 建一把 access key，存成 Claude 雲端環境的 secret `CQL_AWS_ACCESS_KEY_ID`、`CQL_AWS_SECRET_ACCESS_KEY`（不進 git、不貼在聊天裡）。Claude 執行後由 Claude 自己開 PR 帶回紀錄，merge 仍由人類決定。
+
+   這個身分在 2026-10-20 經擁有者同意加入，代價是「Claude 執行 EC2 研究動作不需要 GitHub environment 審核」；SSM 文件只接受固定動作、只跑 `origin/main` 上的程式碼，範圍不變。撤銷：停用或刪除 access key，或以 `CreateClaudeUser=false` 更新 stack。
+
 **回滾：** 刪除 CloudFormation stack（S3 bucket 會保留），再刪除 `/opt/crypto-quant-lab`。這兩個動作都不會影響 `/opt/freqtrade` 或 AI Quant Lab。
 
 ## 5. Paper Trading 部署（人工操作，不在自動化範圍內）
