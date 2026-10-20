@@ -59,6 +59,9 @@ STRATEGIES = [
     "TsMomentumV2",
     "CsMomentumV1",
     "DonchianBreakoutV2",
+    "TurtleRegimeV2",
+    "TurtleRegimeV3",
+    "TsMomentumV3",
 ]
 
 

@@ -1,7 +1,8 @@
-"""Volatility-target sizing in DonchianBreakoutV2.
+"""Volatility-target sizing (DonchianBreakoutV2, TurtleRegimeV2/V3, TsMomentumV3).
 
 The generic contract tests cover signals and lookahead; these check the stake
-callback and the high-volatility entry filter. Synthetic data only.
+callback and DonchianBreakoutV2's high-volatility entry filter. Synthetic data
+only.
 """
 
 import math
@@ -11,6 +12,8 @@ from conftest import load_strategy
 from make_synthetic_data import make_ohlcv
 
 NAME = "DonchianBreakoutV2"
+VOL_TARGET = ["DonchianBreakoutV2", "TurtleRegimeV2", "TurtleRegimeV3", "TsMomentumV3"]
+CANDLES_PER_YEAR = {"1h": 24 * 365, "4h": 6 * 365}
 
 
 class FakeDataProvider:
@@ -29,14 +32,14 @@ class FakeWallets:
         return self.total
 
 
-@pytest.fixture(scope="module")
-def strategy():
-    return load_strategy(NAME)
+@pytest.fixture(scope="module", params=VOL_TARGET)
+def strategy(request):
+    return load_strategy(request.param)
 
 
 @pytest.fixture(scope="module")
 def analyzed(strategy):
-    df = make_ohlcv("2024-01-01", 2000, "1h", 100.0, seed=7)
+    df = make_ohlcv("2024-01-01", 2000, strategy.timeframe, 100.0, seed=7)
     return strategy.advise_indicators(df, {"pair": "BTC/USDT"})
 
 
@@ -64,7 +67,7 @@ def test_vol_scale(strategy):
 def test_realized_vol_is_annualized_std(strategy, analyzed):
     w = strategy.vol_window
     log_ret = (analyzed["close"] / analyzed["close"].shift(1)).apply(math.log)
-    expected = log_ret.iloc[-w:].std() * math.sqrt(24 * 365)
+    expected = log_ret.iloc[-w:].std() * math.sqrt(CANDLES_PER_YEAR[strategy.timeframe])
     assert analyzed["realized_vol"].iat[-1] == pytest.approx(expected)
 
 
@@ -84,6 +87,8 @@ def test_stake_falls_back_without_dp_or_wallets(strategy, monkeypatch):
 
 
 def test_no_entries_above_max_vol(strategy, analyzed):
+    if strategy.__class__.__name__ != NAME:
+        pytest.skip("only DonchianBreakoutV2 filters entries on volatility")
     df = strategy.advise_entry(analyzed.copy(), {"pair": "BTC/USDT"})
     entries = df["enter_long"] == 1
     assert entries.any() and (df["realized_vol"] > strategy.max_entry_vol).any()
