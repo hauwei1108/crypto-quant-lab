@@ -189,4 +189,12 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Record: [runs/20261020-063532_TurtleRegimeV2/summary.md](runs/20261020-063532_TurtleRegimeV2/summary.md)
 - Failed gates:
   - oos_bootstrap_daily_mean_ci_lower: -0.0001332113397878292 not > 0.0
+## 20261020-063657_TurtleRegimeV3 — TurtleRegimeV3 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H11: H10 plus new entries only while BTC closes above its 50-day SMA; daily-mean block bootstrap CI lower bound above 0 at 0.2%/side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261020-063657_TurtleRegimeV3/summary.md](runs/20261020-063657_TurtleRegimeV3/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -0.00010178060846290638 not > 0.0
 - Analysis (why it failed, what to try or never retry): _pending_
