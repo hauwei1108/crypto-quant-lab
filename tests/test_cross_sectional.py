@@ -80,3 +80,38 @@ def test_no_lookahead_across_pairs(frames):
         actual = part.iloc[-1][numeric].astype(float).to_numpy()
         bad = [c for c, e, a in zip(numeric, expected, actual) if not np.isclose(e, a, equal_nan=True)]
         assert not bad, f"lookahead at candle {i}: {bad}"
+
+
+BTC_REGIME = "TurtleRegimeV3"
+
+
+def test_btc_regime_filter_reads_btc(frames):
+    s = load_strategy(BTC_REGIME)
+    s.dp = FakeDataProvider(frames)
+    df = _analyze(s, frames["ETH/USDT"], "ETH/USDT")
+    btc = frames["BTC/USDT"]
+    btc_up = (btc["close"] > btc["close"].rolling(s.btc_regime_period).mean()).astype(int)
+    assert (df["btc_regime_up"].to_numpy() == btc_up.to_numpy()).all()
+    assert df["enter_long"].sum() > 0
+    assert (df.loc[df["enter_long"] == 1, "btc_regime_up"] == 1).all()
+    # The filter must bind on this data, i.e. some V2-style entries are dropped.
+    v2 = _analyze(load_strategy("TurtleRegimeV2"), frames["ETH/USDT"], "ETH/USDT")
+    assert v2["enter_long"].sum() > df["enter_long"].sum()
+
+
+def test_btc_regime_no_lookahead_across_pairs(frames):
+    s = load_strategy(BTC_REGIME)
+    pair = "ETH/USDT"
+    s.dp = FakeDataProvider(frames)
+    full = _analyze(s, frames[pair], pair)
+    numeric = list(full.select_dtypes(include="number").columns)
+    signal_rows = full.index[(full["enter_long"] == 1) | (full["exit_long"] == 1)]
+    rows = sorted(set(signal_rows[signal_rows >= s.startup_candle_count][:30]) | {600, 900, 1200})
+    for i in rows:
+        cut = frames[pair]["date"].iloc[i]
+        s.dp = FakeDataProvider(frames, until=cut)
+        part = _analyze(s, frames[pair].iloc[: i + 1].copy(), pair)
+        expected = full.loc[i, numeric].astype(float).to_numpy()
+        actual = part.iloc[-1][numeric].astype(float).to_numpy()
+        bad = [c for c, e, a in zip(numeric, expected, actual) if not np.isclose(e, a, equal_nan=True)]
+        assert not bad, f"lookahead at candle {i}: {bad}"
