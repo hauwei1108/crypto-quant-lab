@@ -22,14 +22,14 @@ Last updated: 2026-10-20
 | 項目 | 值 | 來源 |
 |---|---|---|
 | 交易所 / 市場 | Binance spot, USDT | `user_data/config.research.json` |
-| 標的 | BTC、ETH、BNB、XRP、ADA、LTC（/USDT）；2026-10-19 前的 run 只有 BTC、ETH | `research/splits.json` |
+| 標的 | 現貨 24 個 USDT 交易對（選法見 `splits.json` 的 `pair_selection`）；2026-10-20 H14 前的 run 是 BTC、ETH、BNB、XRP、ADA、LTC，2026-10-19 前只有 BTC、ETH | `research/splits.json` |
 | 時間框架 | 1h、4h（依策略 `timeframe`） | strategies, `splits.json` |
 | In-sample | 2020-01-01 → 2023-07-01 | `splits.json` |
 | Out-of-sample | 2023-07-01 → 2025-07-01 | `splits.json` |
 | Holdout（保留） | 2025-07-01 → 2026-10-01 | `splits.json` |
 | 手續費 | 0.10%/邊（taker，無 BNB 折扣） | `splits.json` |
 | 壓力手續費 | 0.20%/邊（近似滑價 + 價差） | `splits.json` |
-| 資金配置 | 1000 USDT, max_open_trades 6（每個交易對約 1/6），stake unlimited；2026-10-19 前為 2 | config |
+| 資金配置 | 1000 USDT, max_open_trades 24（每個交易對一槽，約 1/24），stake unlimited；H14 前為 6，2026-10-19 前為 2；期貨 config 仍為 6 | config |
 | 驗證門檻 | 見 `validation_gates.json` | |
 | 期貨（`can_short = True` 的策略） | Binance USDT-M 永續，同 6 個幣（`BTC/USDT:USDT` …），1 倍、隔離保證金；手續費 0.05%/邊（taker），壓力 0.15%/邊；資金費率由 freqtrade 依下載的歷史收取；期間與 gate 和現貨相同 | `splits.json` 的 `futures`、`config.research.futures.json` |
 
@@ -77,6 +77,8 @@ Last updated: 2026-10-20
 | H11 | H10 再加 BTC 市場狀態過濾：BTC/USDT 收盤在約 50 天 SMA（4h 300 根）之上才新進場，出場不變；去掉逆大盤的 alt 突破，使日均報酬 CI 下界 > 0 | TurtleRegimeV3 | **FAIL**：只差日均 CI（`20261020-063657_TurtleRegimeV3`，−1.02 bp/天）；TurtleRegime 系列停止 |
 | H12 | TsMomentumV2 的進出場不變，加上與 H10 相同的波動率縮放；使日均報酬 CI 下界 > 0 | TsMomentumV3 | **FAIL**：只差日均 CI（`20261020-063915_TsMomentumV3`，−2.43 bp/天，日 Sharpe 1.22）；TsMomentum 系列停止 |
 | H13 | TsMomentumV3 的多頭規則加上鏡像空頭（30 天報酬 < −3% 且收盤 < 約 50 天 SMA 做空，回到 > +3% 回補），USDT-M 永續 1 倍、同樣波動率縮放；空頭期增加獨立的損益事件，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率） | TsMomentumLsV1 | **否定**：空頭一側 OOS 虧損，DD 29.9% 也超過門檻（`20261020-070520_TsMomentumLsV1`，CI 下界 −7.57 bp/天） |
+| H14 | TsMomentumV3 規則與參數不變（預設、不跑 hyperopt），幣池從 6 個擴大到 24 個（每對一槽）；獨立的進出場事件變多，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本） | TsMomentumV3 | 待測 |
+| H15 | TurtleRegimeV2 規則與參數不變（預設、不跑 hyperopt），同 H14 的 24 個幣池；對照 H14，區分「幣池」與「訊號家族」的效果 | TurtleRegimeV2 | 待測 |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -130,6 +132,13 @@ Last updated: 2026-10-20
 
 - 2026-10-20：H13 否定。趨勢鏡像做空在這 6 個幣上 IS 幾乎沒有優勢，OOS（2023–25 多頭）虧損；永續的多頭還要付資金費，結構上比現貨差。不在同一段 OOS 上調整空頭規則。期貨基礎建設保留（1 倍、隔離、dry-run）。
   - 下一步交給人類：（a）期貨上的多空中性橫截面輪動（做多最強、做空最弱，報酬來自幣之間的強弱差，不靠大盤方向）；（b）擴大現貨幣池增加獨立事件；（c）停止這條研究線。同一段 OOS 已用 16 次。
+
+- 2026-10-20：**人類在 thread 決策卡選擇「擴大幣池」**（另外兩個選項：多空中性輪動、停止）。`splits.json` 現貨 `pairs` 從 6 個改為 24 個，`config.research.json` 的 whitelist 同步、`max_open_trades` 6 → 24。期間、成本、gate 都沒變；期貨區塊不變。
+  - 選法（寫在 `splits.json` 的 `pair_selection`）：Binance 現貨 USDT 交易對，依 2019-10-01 到 2019-12-31 的 USDT 成交額排名取前 24，需在 2019-11-01 前上市（資料涵蓋 IS 開頭的暖機期，因此排除 2019-11-28 才上市的 BCH）、且 2026-10-20 仍在交易；排除穩定幣、包裝幣與槓桿代幣。成交額取自 Binance 公開行情 API（data-api.binance.vision 日 K，非研究結果）。
+  - 倖存者偏差：「今天仍在交易」用了未來資訊，2019 年成交額前段但之後下架或改名的幣（例如 EOS、XMR、MATIC、FTM）不在池內，結果會偏樂觀。freqtrade 無法下載已下架的交易對，所以無法消除；PASS 時要把這點算進去。
+  - 每對一槽（max_open_trades = 交易對數）：維持「每個交易對各自依規則進出、不因倉位已滿跳過訊號」的語意，和 2026-10-19 從 2 對擴到 6 對時的做法一致。1000 USDT 下一槽約 41 USDT，波動率縮放後最低約 13 USDT，仍高於 Binance 最小下單 5 USDT。
+  - H14、H15 用既有版本、預設參數（策略檔不變），只換幣池。兩者都是看過 6 對 OOS 後設計的，同一段 OOS 第 17、18 次，PASS 也須 holdout 確認。新加的 18 個幣大多是 2019 年的 alt，和 BTC 高度相關，交易不完全獨立。
+  - **此後的現貨 run 不能和之前的 run 直接比較**（`run.json` 的 `data.pairs` 有記錄各自的幣池）。
 
 ## 6. Holdout 使用紀錄
 

@@ -7,6 +7,7 @@ Usage:
     python scripts/make_synthetic_data.py --datadir /tmp/synth/binance \
         --start 2024-01-01 --days 120 [--trading-mode futures]
 
+Writes every pair of research/splits.json (spot pairs, or the futures block).
 Futures mode writes BTC/USDT:USDT-style futures candles (same prices as spot),
 plus the 1h mark-price candles and 8-hourly funding rates freqtrade needs to
 backtest futures.
@@ -15,6 +16,7 @@ backtest futures.
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +32,16 @@ PAIRS = {
     "ADA/USDT": 0.4,
     "LTC/USDT": 70.0,
 }
+EXTRA_BASE_PRICE = 10.0  # any other research pair
+SPLITS = Path(__file__).resolve().parents[1] / "research" / "splits.json"
+
+
+def research_pairs(futures: bool) -> dict:
+    """Pairs of research/splits.json -> base price; the original six keep their seeds."""
+    splits = json.loads(SPLITS.read_text(encoding="utf-8"))
+    wanted = [p.split(":")[0] for p in (splits["futures"]["pairs"] if futures else splits["pairs"])]
+    ordered = [p for p in PAIRS if p in wanted] + [p for p in wanted if p not in PAIRS]
+    return {p: PAIRS.get(p, EXTRA_BASE_PRICE) for p in ordered}
 
 
 def make_ohlcv(start: str, periods: int, freq: str, base: float, seed: int) -> pd.DataFrame:
@@ -74,7 +86,7 @@ def main() -> None:
     datadir.mkdir(parents=True, exist_ok=True)
     handler = get_datahandler(datadir, "feather")
     freq_map = {"1h": ("1h", 24), "4h": ("4h", 6)}
-    for seed, (spot_pair, base) in enumerate(PAIRS.items()):
+    for seed, (spot_pair, base) in enumerate(research_pairs(futures).items()):
         pair = f"{spot_pair}:USDT" if futures else spot_pair
         candle_type = CandleType.FUTURES if futures else CandleType.SPOT
         for tf in args.timeframes:

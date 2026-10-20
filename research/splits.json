@@ -1,7 +1,8 @@
 {
     "_comment": "Fixed research periods. Changing these invalidates comparisons with earlier runs; record the change in research/MEMORY.md. The futures block (2026-10-20) overrides pairs and costs for strategies with can_short = True; periods are shared.",
     "exchange": "binance",
-    "pairs": ["BTC/USDT", "ETH/USDT", "BNB/USDT", "XRP/USDT", "ADA/USDT", "LTC/USDT"],
+    "pairs": ["BTC/USDT", "ETH/USDT", "BNB/USDT", "XRP/USDT", "LTC/USDT", "TRX/USDT", "LINK/USDT", "VET/USDT", "ADA/USDT", "ETC/USDT", "ONT/USDT", "NEO/USDT", "XLM/USDT", "ATOM/USDT", "FET/USDT", "IOST/USDT", "QTUM/USDT", "XTZ/USDT", "KAVA/USDT", "WIN/USDT", "ALGO/USDT", "BAT/USDT", "ZEC/USDT", "DASH/USDT"],
+    "pair_selection": "2026-10-20 (human-approved wide pool): the 24 Binance spot USDT pairs with the highest USDT quote volume in 2019-10-01..2019-12-31 that were listed by 2019-11-01 and are still trading on 2026-10-20 (stablecoins, wrapped and leveraged tokens excluded). Volume rank uses only pre-in-sample information, but the still-trading filter is survivorship bias (pairs delisted since, e.g. EOS, XMR, MATIC, FTM, are absent). Runs before this date used the first 6 pairs.",
     "timeframes": ["1h", "4h"],
     "download_timerange": "20191101-",
     "splits": {

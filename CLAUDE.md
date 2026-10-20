@@ -22,7 +22,7 @@ Freqtrade 加密貨幣量化**研究**專案。目標是可重複、可稽核的
 CLAUDE.md                     本檔
 docker-compose.research.yml   研究用 one-shot 容器（project: cql-research，無 port，1.5 GiB / 1 CPU 上限）
 user_data/
-  config.research.json        研究 config（dry-run、spot、Binance、USDT、6 個交易對見 splits.json、無 key）
+  config.research.json        研究 config（dry-run、spot、Binance、USDT、24 個交易對見 splits.json、無 key）
   config.research.futures.json 期貨研究 config（dry-run、USDT-M 永續、1 倍隔離保證金、無 key）；can_short = True 的策略自動使用
   strategies/<Name>V<n>.py    策略；檔名 = 類別名；version() 回傳 semver
 scripts/

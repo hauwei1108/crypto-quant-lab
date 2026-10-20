@@ -5,6 +5,9 @@ on US runners). Backtesting only needs market precision/limits from the
 exchange, so tests stub exactly that. Never use for research runs.
 """
 
+import json
+from pathlib import Path
+
 # Approximation of Binance spot filters for the research pairs (futures below).
 OFFLINE_MARKETS = {
     "BTC/USDT": {
@@ -92,6 +95,12 @@ for _base, _amount, _price in (
     ("LTC", 0.001, 0.01),
 ):
     OFFLINE_MARKETS[f"{_base}/USDT"] = _spot_market(_base, _amount, _price)
+
+# The rest of the research pool (research/splits.json) with generic filters.
+_SPLITS = Path(__file__).resolve().parents[1] / "research" / "splits.json"
+for _pair in json.loads(_SPLITS.read_text(encoding="utf-8"))["pairs"]:
+    if _pair not in OFFLINE_MARKETS:
+        OFFLINE_MARKETS[_pair] = _spot_market(_pair.split("/")[0], 0.01, 0.0001)
 
 
 def _futures_market(spot: dict) -> dict:
