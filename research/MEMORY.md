@@ -14,7 +14,7 @@ Last updated: 2026-10-20
 - 至今 9 個策略全部 FAIL，沒有一個 OOS 跑贏 6 對買入持有（+151.7%）。所有「只差 bootstrap」的策略都是同一形狀：勝率約 1/3、靠少數大單。人類已決定維持 gate 不變（見第 5 節 2026-10-20）。
 - 2026-10-20 以每日權益曲線量尺重新打分 12 個 OOS run（`research/RESCORE.md`）：仍全部 FAIL，舊判定全部重現。排名大幅變動：4h 低頻策略升到前段（TsMomentumV2、TurtleRegimeV1），1h Donchian 掉到中段。最接近過關的是 `20261019-134013_TurtleRegimeV1`：只差日均報酬 CI 下界（−2.25 bp/天），日 Sharpe 1.05。
 - 2026-10-20 第 2 輪（H10–H12，4h 加波動率縮放、BTC 過濾）三個全部 FAIL，只差日均報酬 CI 下界。最接近的是 `20261020-063657_TurtleRegimeV3`（−1.02 bp/天）；日 Sharpe 最高的是 `20261020-063915_TsMomentumV3`（1.22）。瓶頸是有效樣本數：OOS 只有約 50–90 天有損益入帳，前 5 筆交易佔總獲利 100% 以上。
-- 2026-10-20 人類選擇改做期貨多空（1 倍、隔離保證金、仍是 dry-run）；第一個假說 H13 TsMomentumLsV1。
+- 2026-10-20 人類選擇改做期貨多空（1 倍、隔離保證金、仍是 dry-run）。第一個假說 H13 TsMomentumLsV1 FAIL：空頭一側 OOS 虧損，日 Sharpe 0.66，比現貨多頭版還差。
 - Paper Trading：尚未指定策略（`paper/PAPER_LOCK.json` 為空）。
 
 ## 2. 固定研究設定
@@ -56,6 +56,8 @@ Last updated: 2026-10-20
 - TurtleRegimeV3（V2 + BTC 收盤 > 50 天 SMA 才進場）OOS 67 筆，+113.2%，PF 2.76，max DD 21.4%，日 Sharpe 1.12，CI 下界 −1.02 bp/天，FAIL（舊每筆 gate 會 PASS，+0.1%）。和 V2 差距在雜訊內；BTC 過濾沒有降回撤。`20261020-063657_TurtleRegimeV3`
 - TsMomentumV3（TsMomentumV2 + 同樣縮放）OOS 111 筆，+106.7%，PF 2.04，max DD 16.2%，日 Sharpe 1.22（至今最高），CI 下界 −2.43 bp/天，FAIL。和 6 對 V2 比：Sharpe 1.04 → 1.22、DD 24.9% → 16.2%、獲利 +81.6% → +106.7%。`20261020-063915_TsMomentumV3`
 - 三個 run 的共同點：731 個 OOS 日只有 46–88 天有已實現損益，前 5 筆交易佔總獲利 107–112%。區塊 1 / 5 / 10 / 20 天的 CI 下界：TurtleV2 −0.44 / −0.78 / −1.33 / −2.03 bp，TurtleV3 −0.21 / −0.68 / −1.02 / −1.98，TsMomV3 −0.00 / −1.74 / −2.43 / −3.68。顯著性受限於約 50–90 個獨立事件，不是規則細節。`20261020-063532_TurtleRegimeV2`、`20261020-063657_TurtleRegimeV3`、`20261020-063915_TsMomentumV3`
+- TsMomentumLsV1（USDT-M 永續 1 倍，多空對稱）OOS 244 筆，+42.7%，PF 1.25，max DD 29.9%，日 Sharpe 0.66，日均 CI 下界 −7.57 bp/天，FAIL（DD 和顯著性兩項）。多頭 110 筆 +786 USDT（資金費 −150），空頭 134 筆 −360 USDT（資金費 +33）。IS 空頭也只有 +514 USDT，多頭 +3,070；多頭在 IS 付了 −1,182 USDT 資金費，約佔多頭毛利 28%。`20261020-070520_TsMomentumLsV1`
+- 期貨資料（EC2，2026-10-20 下載）：永續合約起點 BTC 2019-11-01、ETH 2019-11-27、XRP 2020-01-06、LTC 2020-01-09、ADA 2020-01-31、BNB 2020-02-10；mark 價多數從 2019-12-23 起。ADA、BNB 在 IS 開頭約 1 到 2 個月沒有資料。
 - 改用 4h 後，三個策略的手續費都不再是主因：壓力費用只讓 OOS 報酬少 4 到 16 個百分點，EmaTrendV1 是 24 個百分點。`20261019-122649_TurtleRegimeV1`、`20261019-123036_TsMomentumV1`
 
 ## 4. 假說佇列
@@ -74,7 +76,7 @@ Last updated: 2026-10-20
 | H10 | TurtleRegimeV1 的進出場不變，部位依 14 天實現波動（4h log 報酬）縮放到 50% 年化波動目標（上限一個等權槽位）；在每日權益曲線量尺下提高 OOS 日 Sharpe，使日均報酬 block bootstrap CI 下界 > 0（0.2%/邊成本） | TurtleRegimeV2 | **FAIL**：只差日均 CI（`20261020-063532_TurtleRegimeV2`，−1.33 bp/天）；不調參 |
 | H11 | H10 再加 BTC 市場狀態過濾：BTC/USDT 收盤在約 50 天 SMA（4h 300 根）之上才新進場，出場不變；去掉逆大盤的 alt 突破，使日均報酬 CI 下界 > 0 | TurtleRegimeV3 | **FAIL**：只差日均 CI（`20261020-063657_TurtleRegimeV3`，−1.02 bp/天）；TurtleRegime 系列停止 |
 | H12 | TsMomentumV2 的進出場不變，加上與 H10 相同的波動率縮放；使日均報酬 CI 下界 > 0 | TsMomentumV3 | **FAIL**：只差日均 CI（`20261020-063915_TsMomentumV3`，−2.43 bp/天，日 Sharpe 1.22）；TsMomentum 系列停止 |
-| H13 | TsMomentumV3 的多頭規則加上鏡像空頭（30 天報酬 < −3% 且收盤 < 約 50 天 SMA 做空，回到 > +3% 回補），USDT-M 永續 1 倍、同樣波動率縮放；空頭期增加獨立的損益事件，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率） | TsMomentumLsV1 | 待測（預設參數，不跑 hyperopt；需先在 EC2 下載期貨資料） |
+| H13 | TsMomentumV3 的多頭規則加上鏡像空頭（30 天報酬 < −3% 且收盤 < 約 50 天 SMA 做空，回到 > +3% 回補），USDT-M 永續 1 倍、同樣波動率縮放；空頭期增加獨立的損益事件，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率） | TsMomentumLsV1 | **否定**：空頭一側 OOS 虧損，DD 29.9% 也超過門檻（`20261020-070520_TsMomentumLsV1`，CI 下界 −7.57 bp/天） |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -125,6 +127,9 @@ Last updated: 2026-10-20
   - 多重檢定：同一段 OOS 第 16 次檢驗，看過現貨結果後設計，PASS 也須 holdout 確認。
   - 待確認：部分永續合約 2020 年初才上市，IS 開頭可能缺資料，下載後用 `list-data` 確認並記錄。
   - 旁注：freqtrade 2026.9 回測輸出已有「Sharpe (daily wallet balance)」，可作為之後補逐日盯市的參考（未驗證其算法）。
+
+- 2026-10-20：H13 否定。趨勢鏡像做空在這 6 個幣上 IS 幾乎沒有優勢，OOS（2023–25 多頭）虧損；永續的多頭還要付資金費，結構上比現貨差。不在同一段 OOS 上調整空頭規則。期貨基礎建設保留（1 倍、隔離、dry-run）。
+  - 下一步交給人類：（a）期貨上的多空中性橫截面輪動（做多最強、做空最弱，報酬來自幣之間的強弱差，不靠大盤方向）；（b）擴大現貨幣池增加獨立事件；（c）停止這條研究線。同一段 OOS 已用 16 次。
 
 ## 6. Holdout 使用紀錄
 
