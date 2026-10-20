@@ -133,6 +133,12 @@ CQL-Research 文件（Command，schema 2.2）
    - 之後由 Claude 或 workflow 執行 `self-update`（安裝新的入口腳本），再執行 `forward-start`。
    這些動作只操作 compose project `cql-forward`（`docker-compose.forward.yml`，掛載 repo 內的 `forward/`，無 port、api_server 關閉、dry-run、768 MiB / 0.5 CPU），不碰 `/opt/freqtrade` 與 AI Quant Lab。說明見 `../forward/README.md`。
 
+10. **Claude 自己更新 stack（`cql-cfn-exec`，2026-10-20 經擁有者在 thread 文字同意）：** 範本新增 CloudFormation 執行角色 `cql-cfn-exec`，並給 `cql-claude-research` 更新**這一個** stack 的權限（建立/執行 change set、讀 stack），以及只能把 `cql-cfn-exec` 交給 CloudFormation 用（`iam:PassRole`）。其他 IAM、EC2、直接改 SSM 文件仍然 Deny。
+   - 執行角色只能動這個範本自己的資源：`CQL-Research` 文件、`cql-*` 的 IAM 角色/使用者/政策（只能附加 `cql-*` 政策，不能建 access key）、GitHub OIDC provider、artifacts bucket 的設定（不能讀寫物件）。
+   - 代價：merge 進 main 的範本可以擴大 `cql-*` 權限或改 SSM 文件（等於能在 EC2 上執行指令），不再需要主控台步驟。Claude 只部署 `origin/main` 上的範本，用 change set（先列出變更再執行）。
+   - 第一次需要人類在主控台用含這段的範本更新一次（Capabilities 勾選 IAM）；之後由 Claude 以 `RoleARN=cql-cfn-exec` 更新，所有既有參數沿用。
+   - 撤銷：以 `CreateClaudeUser=false` 更新 stack（同時刪除 user 與執行角色），或停用 access key。
+
 **回滾：** 先執行 `forward-stop`，再刪除 CloudFormation stack（S3 bucket 會保留），再刪除 `/opt/crypto-quant-lab`。這兩個動作都不會影響 `/opt/freqtrade` 或 AI Quant Lab。
 
 ## 5. Paper Trading 部署（人工操作，不在自動化範圍內）

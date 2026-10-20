@@ -307,8 +307,175 @@ Resources:
               - ssm:UpdateDocumentDefaultVersion
               - ssm:PutParameter
               - ec2:*
-              - iam:*
             Resource: "*"
+          # Owner-approved 2026-10-20 (project thread): Claude may update THIS
+          # stack, only through the CloudFormation execution role below. Every
+          # IAM action except passing that role stays denied, so this user still
+          # cannot touch IAM, SSM documents or EC2 directly.
+          - Sid: NeverIamExceptPassingTheStackRole
+            Effect: Deny
+            NotAction: iam:PassRole
+            Resource: !Sub arn:${AWS::Partition}:iam::*:*
+          - Sid: UpdateThisStackOnly
+            Effect: Allow
+            Action:
+              - cloudformation:DescribeStacks
+              - cloudformation:DescribeStackEvents
+              - cloudformation:DescribeStackResources
+              - cloudformation:GetTemplate
+              - cloudformation:CreateChangeSet
+              - cloudformation:DescribeChangeSet
+              - cloudformation:ExecuteChangeSet
+              - cloudformation:DeleteChangeSet
+            Resource: !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AWS::StackName}/*
+          - Sid: FindTheStack
+            Effect: Allow
+            Action:
+              - cloudformation:ListStacks
+              - cloudformation:ValidateTemplate
+            Resource: "*"
+          - Sid: PassOnlyTheStackExecutionRole
+            Effect: Allow
+            Action: iam:PassRole
+            Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cql-cfn-exec
+            Condition:
+              StringEquals:
+                iam:PassedToService: cloudformation.amazonaws.com
+
+  # CloudFormation service role used when Claude updates this stack. Scoped to
+  # the resources this template owns: the CQL-Research document, cql-* IAM
+  # roles/users/policies (+ attaching cql-* policies to the instance role), the
+  # GitHub OIDC provider and the artifacts bucket's configuration (no objects).
+  # Trade-off accepted by the owner 2026-10-20: a template merged to main can
+  # widen cql-* permissions or the SSM document (= commands on the EC2) without
+  # a console step. Claude deploys only templates from origin/main.
+  # Revoke: update the stack with CreateClaudeUser=false (removes user + role).
+  StackExecutionRole:
+    Type: AWS::IAM::Role
+    Condition: DoCreateClaudeUser
+    Properties:
+      RoleName: cql-cfn-exec
+      Description: CloudFormation service role for updating the crypto-quant-lab research stack.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudformation.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: cql-cfn-exec-this-stack
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ResearchDocument
+                Effect: Allow
+                Action:
+                  - ssm:CreateDocument
+                  - ssm:UpdateDocument
+                  - ssm:UpdateDocumentDefaultVersion
+                  - ssm:DeleteDocument
+                  - ssm:DescribeDocument
+                  - ssm:GetDocument
+                  - ssm:ListDocumentVersions
+                  - ssm:AddTagsToResource
+                  - ssm:RemoveTagsFromResource
+                  - ssm:ListTagsForResource
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/CQL-Research
+              - Sid: CqlRoles
+                Effect: Allow
+                Action:
+                  - iam:GetRole
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:UpdateRole
+                  - iam:UpdateRoleDescription
+                  - iam:UpdateAssumeRolePolicy
+                  - iam:TagRole
+                  - iam:UntagRole
+                  - iam:ListRoleTags
+                  - iam:PutRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:GetRolePolicy
+                  - iam:ListRolePolicies
+                  - iam:ListAttachedRolePolicies
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cql-*
+              - Sid: AttachOnlyCqlPolicies
+                Effect: Allow
+                Action:
+                  - iam:AttachRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:AttachUserPolicy
+                  - iam:DetachUserPolicy
+                Resource:
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cql-*
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:user/cql-*
+                  - !If
+                    - HasInstanceRole
+                    - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${InstanceRoleName}
+                    - !Ref AWS::NoValue
+                Condition:
+                  ArnLike:
+                    iam:PolicyARN: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/cql-*
+              - Sid: ReadRoles
+                Effect: Allow
+                Action:
+                  - iam:GetRole
+                  - iam:ListAttachedRolePolicies
+                Resource: "*"
+              - Sid: CqlManagedPolicies
+                Effect: Allow
+                Action:
+                  - iam:CreatePolicy
+                  - iam:DeletePolicy
+                  - iam:GetPolicy
+                  - iam:CreatePolicyVersion
+                  - iam:DeletePolicyVersion
+                  - iam:GetPolicyVersion
+                  - iam:ListPolicyVersions
+                  - iam:ListEntitiesForPolicy
+                  - iam:TagPolicy
+                  - iam:UntagPolicy
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/cql-*
+              - Sid: CqlUsersNoKeys
+                Effect: Allow
+                Action:
+                  - iam:GetUser
+                  - iam:CreateUser
+                  - iam:DeleteUser
+                  - iam:TagUser
+                  - iam:UntagUser
+                  - iam:ListUserTags
+                  - iam:ListAttachedUserPolicies
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:user/cql-*
+              - Sid: GitHubOidcProvider
+                Effect: Allow
+                Action:
+                  - iam:GetOpenIDConnectProvider
+                  - iam:CreateOpenIDConnectProvider
+                  - iam:DeleteOpenIDConnectProvider
+                  - iam:UpdateOpenIDConnectProviderThumbprint
+                  - iam:AddClientIDToOpenIDConnectProvider
+                  - iam:RemoveClientIDFromOpenIDConnectProvider
+                  - iam:TagOpenIDConnectProvider
+                  - iam:UntagOpenIDConnectProvider
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+              - Sid: ArtifactsBucketConfigurationOnly
+                Effect: Allow
+                Action:
+                  - s3:CreateBucket
+                  - s3:ListBucket
+                  - s3:GetBucket*
+                  - s3:PutBucket*
+                  - s3:DeleteBucketPolicy
+                  - s3:GetEncryptionConfiguration
+                  - s3:PutEncryptionConfiguration
+                  - s3:GetLifecycleConfiguration
+                  - s3:PutLifecycleConfiguration
+                Resource: !Sub arn:${AWS::Partition}:s3:::cql-research-artifacts-${AWS::AccountId}-${AWS::Region}
 
   ClaudeResearchUser:
     Type: AWS::IAM::User
@@ -344,6 +511,10 @@ Outputs:
     Value: !Ref ArtifactsBucket
   DocumentName:
     Value: !Ref ResearchDocument
+  StackExecutionRoleArn:
+    Condition: DoCreateClaudeUser
+    Description: Passed as RoleARN when Claude updates this stack (deploy/README.md section 4 step 10).
+    Value: !GetAtt StackExecutionRole.Arn
   ClaudeUserName:
     Condition: DoCreateClaudeUser
     Description: Create one access key for this user in the console and store it as Claude environment secrets.
