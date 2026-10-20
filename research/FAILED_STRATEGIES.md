@@ -283,3 +283,20 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - By half-year the two legs move against each other (2021H1 long +963 / short −609; 2022H1 long −593 / short +212), i.e. the book still carries market direction through the long leg's beta, and the short leg cancels it rather than adding spread.
   - What did change as intended: P&L is spread over time (447 OOS days with booked P&L vs 208 for H14). Time clustering was the right diagnosis for H14, but removing it here also removed the return.
   - **Decision: reject H16; do not tune lookback, top_k or rebalance on this OOS.** Cross-sectional momentum is documented on broad universes of hundreds of coins; 20 large, old coins that all survived to 2026 do not show it at 30 days.
+
+## 20261020-094704_FundingCarryLsV1 — FundingCarryLsV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H17 pre-registered: market-neutral funding carry on 20 USDT-M perps, short top-4 7d funding, long bottom-4, 1x; single run
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261020-094704_FundingCarryLsV1/summary.md](runs/20261020-094704_FundingCarryLsV1/summary.md)
+- Failed gates:
+  - oos_profit_factor: 1.0075575402795165 not >= 1.1
+  - oos_stress_fee_profit_total: -0.09582475996999999 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0006915375190497482 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: 0.20842165421647552 not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - Pre-registered single run (`research/proposals/2026-10-20-h17-funding-carry.md`). OOS +1.75%, PF 1.01, daily Sharpe 0.15 (IS 0.71), daily-mean CI [−6.92, +8.93] bp/day, −9.6% at stress costs. Fails 4 of 7 gates; passes trades (705), profit > 0 and max DD (22.8%).
+  - Mechanism checks as registered: M1 OOS funding +119 USDT (supports), M2 IS funding +368 (supports), M3 OOS short-leg funding +87 (supports), M5 454 P&L days > 208 (supports). M4 not meaningful: total OOS profit is ~0 (top 10 trades +382 vs total +17.5).
+  - The carry is real and about the size predicted: +1.6 bp/day OOS, +2.9 bp/day IS (registered estimate +1 to +5). It is eaten by price: the short leg (high-funding coins) loses on price in both samples (IS −515, OOS −165 USDT ex funding) — crowded coins kept rising more than the funding they paid. The book's price P&L dominates daily variance, as the pre-registration warned.
+  - This is the "FAIL with M1–M3 supporting" row: funding spread exists on these 20 perps but is too small against price noise. **Decision: reject H17, stop this line; no other window, top_k, exit rank or median rule.** Same OOS, 20th test.
