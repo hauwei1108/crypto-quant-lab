@@ -82,8 +82,5 @@
         "process_throttle_secs": 5,
         "heartbeat_interval": 300
     },
-    "db_url": "sqlite:////freqtrade/user_data/tradesv3.forward.sqlite",
-    "api_server": {
-        "enabled": false
-    }
+    "db_url": "sqlite:////freqtrade/user_data/tradesv3.forward.sqlite"
 }

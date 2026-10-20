@@ -94,13 +94,28 @@ case $ACTION in
     # Dry-run only: check_safety above has verified dry_run, no keys, no public
     # ports and the FORWARD_LOCK hashes at this commit.
     as_user mkdir -p "$FWD_RUNTIME/logs"
+    # The forward-test clock starts with the bot's first successful start (when
+    # freqtrade creates its trade database). Until then, a failed attempt resets
+    # the clock and its logs are moved aside so they do not count as bot errors.
+    if [[ ! -f $FWD_RUNTIME/tradesv3.forward.sqlite ]]; then
+      as_user "${FWD_COMPOSE[@]}" stop
+      if compgen -G "$FWD_RUNTIME/logs/freqtrade.log*" > /dev/null; then
+        failed=$FWD_RUNTIME/logs/failed-start-$(date -u +%Y%m%dT%H%M%SZ)
+        as_user mkdir -p "$failed"
+        as_user sh -c "mv '$FWD_RUNTIME'/logs/freqtrade.log* '$failed'/"
+      fi
+      as_user rm -f "$FWD_RUNTIME/started_at"
+    fi
     [[ -f $FWD_RUNTIME/started_at ]] || as_user sh -c "date -u +%Y-%m-%dT%H:%M:%SZ > '$FWD_RUNTIME/started_at'"
     as_user "${FWD_COMPOSE[@]}" pull --quiet
     as_user "${FWD_COMPOSE[@]}" up -d --force-recreate
     sleep 90
     forward_status
-    as_user "${FWD_COMPOSE[@]}" ps --status running --quiet | grep -q . \
-      || { echo "forward-test bot is not running"; exit 1; }
+    restarts=$(docker inspect -f '{{.RestartCount}}' cql-forward-freqtrade-1 2>/dev/null || echo unknown)
+    echo "restart count: $restarts"
+    as_user "${FWD_COMPOSE[@]}" ps --status running --quiet | grep -q . && [[ $restarts == 0 ]] \
+      && grep -q 'to: RUNNING' "$FWD_RUNTIME/logs/freqtrade.log" \
+      || { echo "forward-test bot did not start cleanly"; as_user "${FWD_COMPOSE[@]}" stop; exit 1; }
     ;;
   forward-stop)
     as_user "${FWD_COMPOSE[@]}" stop

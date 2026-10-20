@@ -7,7 +7,7 @@
     "research_sha256": "ea9efdaa7c4831180f6359925870ca967525fbfcac85af84224904fcd76e5d09",
     "params": "defaults (no hyperopt), identical to the source run",
     "config": "forward/config.forward.json",
-    "config_sha256": "9fdfbdb17c1b0c48fd2f1ee2c7bc9fd86710df4fb518c5d8a2252a781ed694ce",
+    "config_sha256": "134938f7c8624234359f5877d224860cdbb935558d50185708d3b28f22980e2e",
     "db_file": "tradesv3.forward.sqlite",
     "source_run_id": "20261020-074142_TsMomentumV3",
     "hypothesis": "H14",

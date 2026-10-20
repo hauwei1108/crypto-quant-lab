@@ -9,7 +9,7 @@ Enforces the non-negotiables from CLAUDE.md:
     paths inside this repo (never /opt/freqtrade, AI Quant Lab, docker.sock)
   * the paper-trading strategy matches paper/PAPER_LOCK.json
   * the forward-test bot's strategy and config match forward/FORWARD_LOCK.json,
-    its api_server stays disabled, and it is never marked promotion-eligible
+    its api_server stays disabled (absent or enabled=false), and it is never marked promotion-eligible
     unless its source research run is PASS
 
 Usage: python3 scripts/check_safety.py [repo_root]
