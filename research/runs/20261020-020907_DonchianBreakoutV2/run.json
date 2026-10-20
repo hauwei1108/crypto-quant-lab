@@ -1,0 +1,322 @@
+{
+  "run_id": "20261020-020907_DonchianBreakoutV2",
+  "run_type": "pipeline-no-hyperopt",
+  "created_at_utc": "2026-10-20T02:09:07+00:00",
+  "verdict": "FAIL",
+  "failure_reasons": [
+    "oos_bootstrap_mean_trade_ci_lower: -0.0018313359047128163 not > 0.0"
+  ],
+  "hypothesis": "H9: Donchian 1h with vol-target sizing (50% annual target, no entry above 100% vol) lifts OOS risk-adjusted return and per-trade CI lower bound above 0 (6 pairs)",
+  "strategy": {
+    "name": "DonchianBreakoutV2",
+    "version": "1.0.0",
+    "file": "user_data/strategies/DonchianBreakoutV2.py",
+    "sha256": "125dc1e5625865853b1b172fcb041e8724f5f2d34d37fd42bc55d70e05c7e4c5"
+  },
+  "git": {
+    "commit": "659bc8f27ecc494d5b2e322fafca8cad2884fd4f",
+    "branch": "HEAD",
+    "dirty": true
+  },
+  "environment": {
+    "runner": "docker",
+    "freqtrade_version": "2026.9"
+  },
+  "data": {
+    "exchange": "binance",
+    "pairs": [
+      "BTC/USDT",
+      "ETH/USDT",
+      "BNB/USDT",
+      "XRP/USDT",
+      "ADA/USDT",
+      "LTC/USDT"
+    ],
+    "timeframe": "1h",
+    "splits": {
+      "in_sample": "20200101-20230701",
+      "out_of_sample": "20230701-20250701"
+    },
+    "files": [
+      {
+        "file": "BTC_USDT-1h.feather",
+        "exists": true,
+        "bytes": 1789666,
+        "sha256": "aa092cef25a999a861171a19b2004ef06dda34eacb1f00fb1fca15a3ed7d477a"
+      },
+      {
+        "file": "ETH_USDT-1h.feather",
+        "exists": true,
+        "bytes": 1636042,
+        "sha256": "bc796717b6faae1945ea8f458eed83da56452bf12f81be9ad51b9ce6270aef27"
+      },
+      {
+        "file": "BNB_USDT-1h.feather",
+        "exists": true,
+        "bytes": 1454874,
+        "sha256": "a3a10ed96e7a0e16fbc06d41ac7a9dcebacfbee570fa24ea5e0a316fb1c9b849"
+      },
+      {
+        "file": "XRP_USDT-1h.feather",
+        "exists": true,
+        "bytes": 1493306,
+        "sha256": "a76c454c221e3a83be65c3e1782c601bf44c25900920543a37db82a8f234382b"
+      },
+      {
+        "file": "ADA_USDT-1h.feather",
+        "exists": true,
+        "bytes": 1472082,
+        "sha256": "19626c062ec2c4ff20625f1c75bddc93056a39b6ffa178ca691e06db95577c17"
+      },
+      {
+        "file": "LTC_USDT-1h.feather",
+        "exists": true,
+        "bytes": 1411922,
+        "sha256": "f1d95a3e570b634e45e6f989a28d41cbffb77edbe86606377e2a431eb085ff17"
+      }
+    ]
+  },
+  "costs": {
+    "fee": 0.001,
+    "stress_fee": 0.002,
+    "note": "Binance spot taker 0.10% per side, no BNB discount. stress_fee (0.20%/side) approximates slippage + spread; no separate slippage model."
+  },
+  "hyperopt": null,
+  "params": null,
+  "stages": {
+    "is": {
+      "total_trades": 896,
+      "profit_total": 0.69148488625,
+      "profit_total_abs": 691.48488625,
+      "profit_factor": 1.2079497909498016,
+      "max_drawdown_account": 0.30223650857933876,
+      "sharpe": 0.7938994468381291,
+      "sortino": 2.621952001454302,
+      "calmar": 3.4228770813258076,
+      "cagr": 0.1621040093191548,
+      "winrate": 0.36049107142857145,
+      "expectancy": 0.7717465248325888,
+      "market_change": 7.467051167829896,
+      "p_value": 0.07676879417503109,
+      "backtest_start": "2020-01-01 00:00:00",
+      "backtest_end": "2023-07-01 00:00:00",
+      "backtest_days": 1277,
+      "trades_per_day": 0.7,
+      "exit_reasons": {
+        "exit_signal": 878,
+        "force_exit": 4,
+        "stop_loss": 14,
+        "TOTAL": 896
+      },
+      "per_pair": {
+        "ETH/USDT": {
+          "trades": 173,
+          "profit_total": 0.25289958731
+        },
+        "ADA/USDT": {
+          "trades": 123,
+          "profit_total": 0.17753315532999997
+        },
+        "BTC/USDT": {
+          "trades": 178,
+          "profit_total": 0.15499883892000002
+        },
+        "LTC/USDT": {
+          "trades": 133,
+          "profit_total": 0.09905093344999998
+        },
+        "XRP/USDT": {
+          "trades": 129,
+          "profit_total": 0.020852889739999995
+        },
+        "BNB/USDT": {
+          "trades": 160,
+          "profit_total": -0.013850518500000008
+        }
+      },
+      "result_file": "backtest-result-2026-10-20_02-09-26.zip",
+      "result_sha256": "3524ae5c5821b1fbf41124c8dd12e5df19d1c886edd4ba20ea28c2c942c6d9a1",
+      "timerange": "20200101-20230701",
+      "fee": 0.001
+    },
+    "oos": {
+      "total_trades": 579,
+      "profit_total": 0.45699434063,
+      "profit_total_abs": 456.99434063,
+      "profit_factor": 1.3381846634490824,
+      "max_drawdown_account": 0.09680043895509866,
+      "sharpe": 0.803000733723484,
+      "sortino": 4.781207375647582,
+      "calmar": 12.338505256201236,
+      "cagr": 0.20674950165210726,
+      "winrate": 0.34196891191709844,
+      "expectancy": 0.7892821081692576,
+      "market_change": 1.5172689244906585,
+      "p_value": 0.20254943920546753,
+      "backtest_start": "2023-07-01 00:00:00",
+      "backtest_end": "2025-07-01 00:00:00",
+      "backtest_days": 731,
+      "trades_per_day": 0.79,
+      "exit_reasons": {
+        "exit_signal": 570,
+        "force_exit": 4,
+        "stop_loss": 5,
+        "TOTAL": 579
+      },
+      "per_pair": {
+        "XRP/USDT": {
+          "trades": 74,
+          "profit_total": 0.28365725221
+        },
+        "ADA/USDT": {
+          "trades": 80,
+          "profit_total": 0.09322936051
+        },
+        "BTC/USDT": {
+          "trades": 117,
+          "profit_total": 0.05238138763999999
+        },
+        "ETH/USDT": {
+          "trades": 111,
+          "profit_total": 0.025073590149999995
+        },
+        "LTC/USDT": {
+          "trades": 85,
+          "profit_total": 0.0044388576799999895
+        },
+        "BNB/USDT": {
+          "trades": 112,
+          "profit_total": -0.0017861075600000263
+        }
+      },
+      "result_file": "backtest-result-2026-10-20_02-09-40.zip",
+      "result_sha256": "0afe87f9e11d5dd6cf5a0771867cd6669d705828d99a58e232bd276144db32e8",
+      "timerange": "20230701-20250701",
+      "fee": 0.001
+    },
+    "oos_stress": {
+      "total_trades": 579,
+      "profit_total": 0.23940129909000007,
+      "profit_total_abs": 239.40129909000007,
+      "profit_factor": 1.1770796251187663,
+      "max_drawdown_account": 0.14075319615969886,
+      "sharpe": 0.47013660779596433,
+      "sortino": 2.704568134075463,
+      "calmar": 4.445261279401048,
+      "cagr": 0.1131205921592322,
+      "winrate": 0.3143350604490501,
+      "expectancy": 0.4134737462694309,
+      "market_change": 1.5172689244906585,
+      "p_value": 0.45540905348808103,
+      "backtest_start": "2023-07-01 00:00:00",
+      "backtest_end": "2025-07-01 00:00:00",
+      "backtest_days": 731,
+      "trades_per_day": 0.79,
+      "exit_reasons": {
+        "exit_signal": 570,
+        "force_exit": 4,
+        "stop_loss": 5,
+        "TOTAL": 579
+      },
+      "per_pair": {
+        "XRP/USDT": {
+          "trades": 74,
+          "profit_total": 0.22781590059999995
+        },
+        "ADA/USDT": {
+          "trades": 80,
+          "profit_total": 0.06677983425999999
+        },
+        "BTC/USDT": {
+          "trades": 117,
+          "profit_total": 0.00926164032999998
+        },
+        "ETH/USDT": {
+          "trades": 111,
+          "profit_total": -0.009199548660000003
+        },
+        "LTC/USDT": {
+          "trades": 85,
+          "profit_total": -0.02162085503999999
+        },
+        "BNB/USDT": {
+          "trades": 112,
+          "profit_total": -0.03363567239999999
+        }
+      },
+      "result_file": "backtest-result-2026-10-20_02-09-55.zip",
+      "result_sha256": "5f67e4e694ce293bde109fe56a6ef242b9f6cbde3e6a14023e727e806a7c05c7",
+      "timerange": "20230701-20250701",
+      "fee": 0.002
+    }
+  },
+  "validation": {
+    "gates": [
+      {
+        "gate": "oos_min_trades",
+        "value": 579,
+        "op": ">=",
+        "threshold": 30,
+        "passed": true
+      },
+      {
+        "gate": "oos_profit_total",
+        "value": 0.45699434063,
+        "op": ">",
+        "threshold": 0.0,
+        "passed": true
+      },
+      {
+        "gate": "oos_profit_factor",
+        "value": 1.3381846634490824,
+        "op": ">=",
+        "threshold": 1.1,
+        "passed": true
+      },
+      {
+        "gate": "oos_max_drawdown_account",
+        "value": 0.09680043895509866,
+        "op": "<=",
+        "threshold": 0.25,
+        "passed": true
+      },
+      {
+        "gate": "oos_stress_fee_profit_total",
+        "value": 0.23940129909000007,
+        "op": ">",
+        "threshold": 0.0,
+        "passed": true
+      },
+      {
+        "gate": "oos_bootstrap_mean_trade_ci_lower",
+        "value": -0.0018313359047128163,
+        "op": ">",
+        "threshold": 0.0,
+        "passed": false
+      },
+      {
+        "gate": "oos_to_is_sharpe_ratio",
+        "value": 1.0114640297604474,
+        "op": ">=",
+        "threshold": 0.3,
+        "passed": true
+      }
+    ],
+    "bootstrap_mean_trade_ci95": [
+      -0.0018313359047128163,
+      0.012916572824204197
+    ],
+    "gates_config": {
+      "_comment": "Out-of-sample gates. A run is PASS only if every gate passes. Loosening a gate must be justified in research/MEMORY.md.",
+      "oos_min_trades": 30,
+      "oos_min_profit_total": 0.0,
+      "oos_min_profit_factor": 1.1,
+      "oos_max_drawdown_account": 0.25,
+      "oos_stress_min_profit_total": 0.0,
+      "oos_bootstrap_mean_ci_lower": 0.0,
+      "oos_to_is_sharpe_min_ratio": 0.3,
+      "bootstrap_samples": 10000,
+      "bootstrap_seed": 42
+    }
+  }
+}
