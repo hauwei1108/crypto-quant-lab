@@ -17,6 +17,7 @@ Last updated: 2026-10-20
 - 2026-10-20 人類選擇改做期貨多空（1 倍、隔離保證金、仍是 dry-run）。第一個假說 H13 TsMomentumLsV1 FAIL：空頭一側 OOS 虧損，日 Sharpe 0.66，比現貨多頭版還差。
 - 2026-10-20 人類選擇擴大幣池（24 個現貨幣）。H14 TsMomentumV3、H15 TurtleRegimeV2 仍只差日均 CI 下界（−1.94、−1.33 bp/天）。日 Sharpe 升到 1.61、1.32，H14 首次贏過買入持有，但獲利集中在 2024 年的幾波 alt 行情，CI 推不過 0。
 - 2026-10-20 人類選擇多空中性輪動。H16 CsMomentumLsV1（20 個永續）否定：IS 也沒有優勢，做空最弱的幣兩段都虧。研究線暫停（見第 5 節）。
+- 2026-10-20：事先登記的 H17 資金費率利差（FundingCarryLsV1，20 個永續）只跑一次，FAIL：資金費收入是真的（OOS +1.6 bp/天），但被空頭一側的價格虧損抵銷，OOS 日 Sharpe 0.15。
 - Paper Trading：尚未指定策略（`paper/PAPER_LOCK.json` 為空）。
 - 2026-10-20 起 H14 TsMomentumV3 凍結在 `forward/` 做 dry-run 前向測試（EC2 compose project `cql-forward`，與 `/opt/freqtrade` 分開），目的是累積新的樣本外資料，**不是升級**（見第 5 節）。
 
@@ -61,6 +62,7 @@ Last updated: 2026-10-20
 - 三個 run 的共同點：731 個 OOS 日只有 46–88 天有已實現損益，前 5 筆交易佔總獲利 107–112%。區塊 1 / 5 / 10 / 20 天的 CI 下界：TurtleV2 −0.44 / −0.78 / −1.33 / −2.03 bp，TurtleV3 −0.21 / −0.68 / −1.02 / −1.98，TsMomV3 −0.00 / −1.74 / −2.43 / −3.68。顯著性受限於約 50–90 個獨立事件，不是規則細節。`20261020-063532_TurtleRegimeV2`、`20261020-063657_TurtleRegimeV3`、`20261020-063915_TsMomentumV3`
 - TsMomentumLsV1（USDT-M 永續 1 倍，多空對稱）OOS 244 筆，+42.7%，PF 1.25，max DD 29.9%，日 Sharpe 0.66，日均 CI 下界 −7.57 bp/天，FAIL（DD 和顯著性兩項）。多頭 110 筆 +786 USDT（資金費 −150），空頭 134 筆 −360 USDT（資金費 +33）。IS 空頭也只有 +514 USDT，多頭 +3,070；多頭在 IS 付了 −1,182 USDT 資金費，約佔多頭毛利 28%。`20261020-070520_TsMomentumLsV1`
 - 期貨資料（EC2，2026-10-20 下載）：永續合約起點 BTC 2019-11-01、ETH 2019-11-27、XRP 2020-01-06、LTC 2020-01-09、ADA 2020-01-31、BNB 2020-02-10；mark 價多數從 2019-12-23 起。ADA、BNB 在 IS 開頭約 1 到 2 個月沒有資料。
+- FundingCarryLsV1（20 個永續，做空 7 天資金費最高 4 個、做多最低 4 個，1 倍）事先登記、只跑一次：OOS 705 筆，+1.75%，PF 1.01，max DD 22.8%，日 Sharpe 0.15（IS 0.71），日均 CI [−6.92, +8.93] bp/天，壓力成本下 −9.6%，FAIL（PF、壓力、CI、OOS/IS 四項）。資金費淨收入 IS +368、OOS +119 USDT（約 +2.9、+1.6 bp/天），空頭一側收 OOS +87；但空頭一側扣掉資金費後的價格損益 IS −515、OOS −165 USDT，付費高的擁擠幣之後仍續漲。有損益的 OOS 天數 454。`20261020-094704_FundingCarryLsV1`
 - 改用 4h 後，三個策略的手續費都不再是主因：壓力費用只讓 OOS 報酬少 4 到 16 個百分點，EmaTrendV1 是 24 個百分點。`20261019-122649_TurtleRegimeV1`、`20261019-123036_TsMomentumV1`
 
 ## 4. 假說佇列
@@ -83,7 +85,7 @@ Last updated: 2026-10-20
 | H14 | TsMomentumV3 規則與參數不變（預設、不跑 hyperopt），幣池從 6 個擴大到 24 個（每對一槽）；獨立的進出場事件變多，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本） | TsMomentumV3 | **FAIL**：只差日均 CI（`20261020-074142_TsMomentumV3`，−1.94 bp/天，日 Sharpe 1.61，OOS +81.7% 首次贏過幣池買入持有 +50.7%） |
 | H15 | TurtleRegimeV2 規則與參數不變（預設、不跑 hyperopt），同 H14 的 24 個幣池；對照 H14，區分「幣池」與「訊號家族」的效果 | TurtleRegimeV2 | **FAIL**：只差日均 CI（`20261020-074339_TurtleRegimeV2`，−1.33 bp/天，和 6 對時相同；日 Sharpe 1.32） |
 | H16 | 20 個永續合約上的多空中性橫截面動能：每天 00:00 UTC 依 30 天報酬排名，做多前 4、做空後 4（排名掉出前 6 才出場），等額部位、1 倍；報酬來自幣之間的強弱差，不集中在少數大盤行情，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率） | CsMomentumLsV1 | **否定**：IS、OOS 都沒有優勢，空頭一側兩段都虧（`20261020-081355_CsMomentumLsV1`，OOS −5.1%，7 個 gate 中 6 個 FAIL） |
-| H17 | 20 個永續合約上的資金費率利差：每天 00:00 UTC 依過去 7 天已結算資金費率總和排名，做空付費最高 4 個、做多最低 4 個（掉出第 6 或跑到中位數另一邊出場），其餘結構同 H16；報酬來自槓桿多頭付的資金費，不是價格方向，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率）。事先登記：`research/proposals/2026-10-20-h17-funding-carry.md` | FundingCarryLsV1 | 待測（只跑一次） |
+| H17 | 20 個永續合約上的資金費率利差：每天 00:00 UTC 依過去 7 天已結算資金費率總和排名，做空付費最高 4 個、做多最低 4 個（掉出第 6 或跑到中位數另一邊出場），其餘結構同 H16；報酬來自槓桿多頭付的資金費，不是價格方向，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率）。事先登記：`research/proposals/2026-10-20-h17-funding-carry.md` | FundingCarryLsV1 | **FAIL**（事先登記、只跑一次）：資金費淨收入為正、量級如預期（OOS +1.6 bp/天），但空頭一側價格虧損吃掉它；OOS +1.75%，PF 1.01，日均 CI 下界 −6.92 bp/天（`20261020-094704_FundingCarryLsV1`）。這條線停止 |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -166,6 +168,8 @@ Last updated: 2026-10-20
 - 2026-10-20：**人類在決策卡選擇「兩件並行」**，其中一件是換一種優勢方向、用事先登記的假說只在 EC2 測一次。選資金費率利差（H17，FundingCarryLsV1），理由與判準寫在 `research/proposals/2026-10-20-h17-funding-carry.md`，在看任何 H17 數字前合併。
   - 資金費率由策略透過 DataProvider 讀（`candle_type="funding_rate"`，freqtrade 2026.9 的 1h 資金費率檔），只用 K 線開盤時刻（含）以前結算的費率；測試見 `tests/test_funding_carry.py`。合成資料的資金費率改為每對、每次結算不同（原本全部 0.01%，排名會全部打平）。
   - 只跑一次 `--no-hyperopt`；同一段 OOS 第 20 次。事前估計單靠資金費約 +1 到 +5 bp/天，不足以過 gate（推論）；PASS 也須 holdout 確認。
+- 2026-10-20：H17 結果（見第 3 節）落在事先登記表的「FAIL 且 M1–M3 支持」：資金費利差在這 20 個永續上存在，量級和事前估計一致（+1 到 +5 bp/天），但遠小於價格雜訊，過不了 gate。依登記內容停止這條線，不改 7 天長度、每邊數量、出場排名或中位數規則。同一段 OOS 已用 20 次。
+  - 學到的：要讓資金費成為主要報酬，必須把價格風險對沖掉（同一個幣現貨多、永續空的基差交易）。freqtrade 一個 bot 只有一種 trading_mode，做不到同幣對沖；這需要兩個 bot 或核心以外的工具，違反規則 3 的精神，這裡不做。
 - 2026-10-20：**人類在決策卡選「兩件並行」**，其中一件是把 H14 放上模擬。做法：
   - 不放進 `paper/`：CLAUDE.md 規則 5 規定 `paper/` 與 `/opt/freqtrade` 只有人類能動，`paper/README.md` 的升級流程也要求 PASS run + holdout，H14 是 FAIL。改為新增 `forward/`（`FORWARD_LOCK.json`，`promotion_eligible: false`）與 compose project `cql-forward`，只在 `/opt/crypto-quant-lab` 內，用 SSM 固定動作 `forward-start/stop/status/report` 操作。
   - 預先登記（看到任何前向資料前寫下）：策略檔、預設參數、24 幣、1000 USDT / 24 槽全部不變；前向資料**不用來調參**。滿 60 天且 ≥ 30 筆已平倉後，評估 H14 的同一個問題：日均報酬是否 > 0（與研究 gate 同量尺），並用 `scripts/live_readiness.py` 檢查回撤與報酬是否落在回測區間。這次前向檢驗是 H14 唯一一次乾淨的樣本外檢驗；若結果不好就否定，不再換變體重試。
