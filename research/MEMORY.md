@@ -45,6 +45,7 @@ Last updated: 2026-10-19
 - CsMomentumV1 預設參數（6 對輪動）：OOS 193 筆，PF 1.68，+60.9%，壓力手續費下 +51.2%，max DD 18.2%，OOS Sharpe 0.46（目前最高），bootstrap CI [−0.24%, +4.85%]，勝率 29%，FAIL。同期買入持有 +151.7%。`20261019-135640_CsMomentumV1`
 - BollingerMeanReversionV1 預設參數（1h，6 對）IS 和 OOS 都虧損：IS −75.8%（PF 0.70，max DD 78%），OOS −21.5%（PF 0.89），壓力手續費下 −41.1%。勝率 55–58%，但虧損單比獲利單大。`20261019-140255_BollingerMeanReversionV1`
 - DonchianBreakoutV1 預設參數（1h，6 對）OOS +37.5%（666 筆，PF 1.18，max DD 21.4%，勝率 34%，Sharpe 0.62），壓力手續費下 +10.7%；只差 bootstrap（CI 下界 −0.19%）。IS +146.6%，PF 1.11，max DD 64%。`20261019-141343_DonchianBreakoutV1`
+- DonchianBreakoutV2（V1 加波動率縮放，1h，6 對）OOS +45.7%（579 筆，PF 1.34，max DD 9.7%，Sharpe 0.80），壓力手續費下 +23.9%；bootstrap 下界 −0.18%，FAIL。和 V1 比：回撤 21.4% → 9.7%，Sharpe 0.62 → 0.80，per-trade CI 幾乎不變（如預期，部位大小不影響每筆報酬率）。IS max DD 64% → 30%。`20261020-020907_DonchianBreakoutV2`
 - 改用 4h 後，三個策略的手續費都不再是主因：壓力費用只讓 OOS 報酬少 4 到 16 個百分點，EmaTrendV1 是 24 個百分點。`20261019-122649_TurtleRegimeV1`、`20261019-123036_TsMomentumV1`
 
 ## 4. 假說佇列
@@ -59,7 +60,7 @@ Last updated: 2026-10-19
 | H6 | 4h 時間序列動能：30 天報酬 > 0 且價格 > 50 天 SMA 時持有、動能轉負出場，在 0.2%/邊成本下 OOS PF ≥ 1.1 且回撤小於買入持有 | TsMomentumV1 | **FAIL：只差 bootstrap**（`20261019-123036_TsMomentumV1`，CI 下界 −0.37%）；值得做 V2（加遲滯） |
 | H7 | TsMomentum 加進出場遲滯（30 天報酬 > +3% 才進場、< −3% 才出場），減少 0 附近反覆進出，使 OOS 平均單筆 bootstrap CI 下界 > 0（0.2%/邊成本） | TsMomentumV2 | **否定**：2 對預設差 1 筆、hyperopt 差 bootstrap；6 對 111 筆仍差 bootstrap（`20261019-132931_TsMomentumV2`）。系列停止 |
 | H8 | 6 個交易對之間的相對強弱輪動（4h）：BTC 在約 50 天 SMA 之上時，只持有 30 天報酬排名前 2 的幣，排名掉出前 4 或動能轉負就出場；報酬來源是幣之間的強弱差而非大盤方向，OOS 平均單筆 bootstrap CI 下界 > 0（0.2%/邊成本） | CsMomentumV1 | **FAIL**：193 筆，只差 bootstrap（`20261019-135640_CsMomentumV1`，下界 −0.24%）；不調參 |
-| H9 | DonchianBreakoutV1 的進出場不變，部位依 14 天實現波動縮放到 50% 年化波動目標（上限一個等權槽位），實現波動 > 100% 時不進場；提高 OOS 風險調整後報酬，且平均單筆 bootstrap CI 下界 > 0（0.2%/邊成本） | DonchianBreakoutV2 | 待 EC2 執行 |
+| H9 | DonchianBreakoutV1 的進出場不變，部位依 14 天實現波動縮放到 50% 年化波動目標（上限一個等權槽位），實現波動 > 100% 時不進場；提高 OOS 風險調整後報酬，且平均單筆 bootstrap CI 下界 > 0（0.2%/邊成本） | DonchianBreakoutV2 | **FAIL**：只差 bootstrap（`20261020-020907_DonchianBreakoutV2`，下界 −0.18%，與 V1 幾乎相同）；回撤減半、Sharpe 0.62 → 0.80 |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -84,6 +85,7 @@ Last updated: 2026-10-19
 - 2026-10-19：Bollinger（H2）否定、Donchian（H3）只差 bootstrap 之後，9 個策略全部 FAIL。long-only 趨勢/突破/輪動在這 6 對上都能賺錢但贏不了買入持有，單筆報酬分佈過寬，bootstrap 下界過不了 0。不放寬 gate；繼續在同一個 OOS 上試新想法會累積多重檢定。下一步方向（新想法類別、或由人類討論 gate 設計）交給人類決定。
 - 2026-10-20：**人類在 thread 決策卡選擇維持 bootstrap gate 不變**（提案見 `research/proposals/2026-10-20-bootstrap-gate.md`）。理由：每筆 bootstrap、Freqtrade p_value、日 Sharpe 推估 t 值三者一致，11 個 run 都不顯著；per-trade bootstrap 把 6 個相關交易對的交易當獨立樣本，反而偏寬。2 年 OOS 要過關約需 Sharpe 1.4，目前最好 0.62。下一步要找能大幅提高風險調整後報酬的想法（例如波動率目標部位縮放），不要再試同類 long-only 趨勢規則。
 - 2026-10-20：**人類在 thread 決策卡選擇「波動率縮放」**。以 DonchianBreakoutV1 為基礎（OOS 交易數最多、統計檢定力最高）做 DonchianBreakoutV2（H9），預設參數、不跑 hyperopt。注意：每筆 `profit_ratio` 與部位大小無關，所以單純縮放部位**不會改變** per-trade bootstrap gate；只有「高波動不進場」這個過濾會改變交易集合。縮放影響的是報酬、回撤、Sharpe。H9 是看過 Donchian OOS 後才設計的，PASS 也須 holdout 確認。第一次使用 `custom_stake_amount`（以總權益 ÷ max_open_trades 為一槽，避免空出的現金放大後續部位），測試見 `tests/test_vol_target.py`。
+- 2026-10-20：H9 結果：波動率縮放把回撤減半、Sharpe 提高約 30%，但 per-trade bootstrap 不變，仍 FAIL。保留波動率縮放作為之後策略的部位管理元件；不依 OOS 調整波動目標或過濾門檻。要過 gate 必須改變「進哪些單、何時出場」，部位管理幫不上。
 
 ## 6. Holdout 使用紀錄
 
