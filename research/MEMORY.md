@@ -18,6 +18,7 @@ Last updated: 2026-10-20
 - 2026-10-20 人類選擇擴大幣池（24 個現貨幣）。H14 TsMomentumV3、H15 TurtleRegimeV2 仍只差日均 CI 下界（−1.94、−1.33 bp/天）。日 Sharpe 升到 1.61、1.32，H14 首次贏過買入持有，但獲利集中在 2024 年的幾波 alt 行情，CI 推不過 0。
 - 2026-10-20 人類選擇多空中性輪動。H16 CsMomentumLsV1（20 個永續）否定：IS 也沒有優勢，做空最弱的幣兩段都虧。研究線暫停（見第 5 節）。
 - Paper Trading：尚未指定策略（`paper/PAPER_LOCK.json` 為空）。
+- 2026-10-20 起 H14 TsMomentumV3 凍結在 `forward/` 做 dry-run 前向測試（EC2 compose project `cql-forward`，與 `/opt/freqtrade` 分開），目的是累積新的樣本外資料，**不是升級**（見第 5 節）。
 
 ## 2. 固定研究設定
 
@@ -160,6 +161,12 @@ Last updated: 2026-10-20
   - **這條研究線暫停**（看 H16 結果前在決策卡寫的「試一次就停」）。同一段 OOS 已用 19 次，再試新變體即使過關也不可信。
   - 至今最好的結果是 `20261020-074142_TsMomentumV3`（24 幣現貨 long-only，日 Sharpe 1.61，只差日均 CI 下界 −1.94 bp/天），但它是看過 OOS 多次後的第 18 次檢驗，不能當作優勢的證據；若要繼續，需要新的、沒看過的資料（例如 holdout 之後再累積的期間），且只測一個事先寫好的假說。
   - 重新開始前要由人類決定方向；可能的方向：（a）等新資料累積後用一個預先登記的假說做一次乾淨的樣本外檢驗；（b）換資料來源或市場（更多幣、更短週期）並重新切 IS / OOS；（c）補逐日盯市等量尺改善。
+
+- 2026-10-20：**人類在決策卡選「兩件並行」**，其中一件是把 H14 放上模擬。做法：
+  - 不放進 `paper/`：CLAUDE.md 規則 5 規定 `paper/` 與 `/opt/freqtrade` 只有人類能動，`paper/README.md` 的升級流程也要求 PASS run + holdout，H14 是 FAIL。改為新增 `forward/`（`FORWARD_LOCK.json`，`promotion_eligible: false`）與 compose project `cql-forward`，只在 `/opt/crypto-quant-lab` 內，用 SSM 固定動作 `forward-start/stop/status/report` 操作。
+  - 預先登記（看到任何前向資料前寫下）：策略檔、預設參數、24 幣、1000 USDT / 24 槽全部不變；前向資料**不用來調參**。滿 60 天且 ≥ 30 筆已平倉後，評估 H14 的同一個問題：日均報酬是否 > 0（與研究 gate 同量尺），並用 `scripts/live_readiness.py` 檢查回撤與報酬是否落在回測區間。這次前向檢驗是 H14 唯一一次乾淨的樣本外檢驗；若結果不好就否定，不再換變體重試。
+  - 升級門檻寫進 `live/live_gates.json`（來自 `plans/live-trading-roadmap.md` 第 1 節）。「每筆平均報酬差 < 50%」改為回測視窗分布 p5–p95，理由見 `forward/README.md`；仍需人類在 PR 同意。
+  - dry-run 成交是模擬的：前向測試能檢驗訊號是否延續，不能檢驗滑價。
 
 ## 6. Holdout 使用紀錄
 

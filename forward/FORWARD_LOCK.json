@@ -1,0 +1,19 @@
+{
+    "_comment": "Frozen forward-test (dry-run) strategy run by docker-compose.forward.yml on EC2 (/opt/crypto-quant-lab only, never /opt/freqtrade). This is NOT a paper/live promotion: the source run's research verdict is FAIL, so promotion_eligible is false and live/live_gates.json research_verdict fails by design. Purpose: collect genuinely out-of-sample dry-run data from the start date on. Any change to the strategy or config file needs a new lock (new strategy version) and a restart, and resets the forward-test clock. check_safety.py verifies the hashes.",
+    "strategy": "TsMomentumV3",
+    "version": "1.0.0",
+    "strategy_file": "forward/strategies/TsMomentumV3.py",
+    "sha256": "ea9efdaa7c4831180f6359925870ca967525fbfcac85af84224904fcd76e5d09",
+    "research_sha256": "ea9efdaa7c4831180f6359925870ca967525fbfcac85af84224904fcd76e5d09",
+    "params": "defaults (no hyperopt), identical to the source run",
+    "config": "forward/config.forward.json",
+    "config_sha256": "9fdfbdb17c1b0c48fd2f1ee2c7bc9fd86710df4fb518c5d8a2252a781ed694ce",
+    "db_file": "tradesv3.forward.sqlite",
+    "source_run_id": "20261020-074142_TsMomentumV3",
+    "hypothesis": "H14",
+    "research_verdict": "FAIL",
+    "research_failure": "oos_bootstrap_daily_mean_ci_lower -1.94 bp/day (only failing gate); OOS window already used 19 times",
+    "promotion_eligible": false,
+    "frozen_by": "Claude (project thread, owner chose 'run both in parallel' on 2026-10-20)",
+    "frozen_at": "2026-10-20"
+}

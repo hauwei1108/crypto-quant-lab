@@ -55,7 +55,8 @@ jobs:
           python-version: "3.9"
       - run: pip install pytest==8.3.5
       - run: python scripts/research.py --help
-      - run: python -m pytest tests/test_validation.py tests/test_safety.py
+      - run: python -m pytest tests/test_validation.py tests/test_safety.py tests/test_live_readiness.py
+      - run: python scripts/live_readiness.py --help
 
   test:
     name: lint + tests (freqtrade 2026.9, synthetic data)

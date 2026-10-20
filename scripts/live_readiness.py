@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+"""Forward-test (dry-run) progress report and P -> L1 promotion gates.
+
+Standard library only (Python >= 3.9) so it runs on the EC2 host next to the
+forward-test bot (docker-compose.forward.yml). Reads the bot's sqlite trade
+database and log files, compares them with the source research run named in
+forward/FORWARD_LOCK.json, and checks every gate in live/live_gates.json
+("paper_to_l1").
+
+    python3 scripts/live_readiness.py                       # repo defaults
+    python3 scripts/live_readiness.py --out /tmp/report     # also writes report.json / report.md
+
+Gate results: PASS / FAIL / NOT VERIFIED (not enough data to compare, or an
+input is missing). Overall: FAIL if any gate fails, else NOT VERIFIED if any
+gate is not verified, else PASS. Exit codes: 0 = PASS, 1 = FAIL, 2 = NOT VERIFIED.
+
+The report never enables anything: promotion to live stays a human decision
+(plans/live-trading-roadmap.md). Dry-run fills are simulated, so even a PASS is
+evidence about signals and drawdown, not about live execution.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sqlite3
+import statistics
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from research import VERDICT_EXIT, daily_returns, read_trades_csv  # noqa: E402
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+LOG_LINE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\S* - (\S+) - (\w+) - (.*)$")
+
+
+def utc(ts: Any) -> datetime:
+    """Parse freqtrade/ISO timestamps; naive values are UTC (freqtrade stores UTC)."""
+    text = str(ts).strip().replace("T", " ").replace("Z", "+00:00")
+    dt = datetime.fromisoformat(text[:26] if "+" not in text[19:] else text)
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+def sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def percentile(values: List[float], pct: float) -> float:
+    s = sorted(values)
+    k = (len(s) - 1) * pct / 100.0
+    lo = int(k)
+    hi = min(lo + 1, len(s) - 1)
+    return s[lo] + (s[hi] - s[lo]) * (k - lo)
+
+
+# --------------------------------------------------------------------------- inputs
+
+
+def load_bot_trades(db: Path) -> Dict[str, Any]:
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        rows = con.execute(
+            "SELECT pair, open_date, close_date, close_profit, close_profit_abs, exit_reason "
+            "FROM trades WHERE is_open = 0 ORDER BY close_date"
+        ).fetchall()
+        open_trades = con.execute("SELECT COUNT(*) FROM trades WHERE is_open = 1").fetchone()[0]
+        try:
+            orders = con.execute("SELECT order_date FROM orders WHERE ft_is_open = 1").fetchall()
+        except sqlite3.OperationalError:
+            orders = None
+    finally:
+        con.close()
+    closed = [
+        {
+            "pair": r[0],
+            "open_date": str(r[1]),
+            "close_date": str(r[2]),
+            "profit_ratio": float(r[3] or 0.0),
+            "profit_abs": float(r[4] or 0.0),
+            "exit_reason": r[5],
+        }
+        for r in rows
+    ]
+    return {
+        "closed": closed,
+        "open_trades": open_trades,
+        "open_order_dates": None if orders is None else [str(o[0]) for o in orders if o[0]],
+    }
+
+
+def scan_logs(log_dir: Path, since: datetime) -> Dict[str, Any]:
+    files = sorted(log_dir.glob("freqtrade.log*")) if log_dir.is_dir() else []
+    errors: List[str] = []
+    last_heartbeat: Optional[datetime] = None
+    for f in files:
+        with open(f, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                m = LOG_LINE.match(line.rstrip("\n"))
+                if not m:
+                    continue
+                ts = utc(m.group(1))
+                if ts < since:
+                    continue
+                if m.group(3) in ("ERROR", "CRITICAL"):
+                    errors.append(f"{m.group(1)} {m.group(3)} {m.group(2)}: {m.group(4)[:200]}")
+                elif "heartbeat" in m.group(4).lower():
+                    last_heartbeat = ts if last_heartbeat is None else max(last_heartbeat, ts)
+    errors.sort()
+    return {"files": len(files), "errors": errors, "last_heartbeat": last_heartbeat}
+
+
+# --------------------------------------------------------------------------- metrics
+
+
+def max_drawdown(trades: List[Dict[str, Any]], starting_balance: float) -> float:
+    """Peak-to-trough drop of the realized (closed-trade) equity, relative to the peak."""
+    equity = peak = float(starting_balance)
+    worst = 0.0
+    for t in trades:
+        equity += t["profit_abs"]
+        peak = max(peak, equity)
+        worst = max(worst, (peak - equity) / peak)
+    return worst
+
+
+def window_band(values: List[float], size: int, pcts: List[float], compound: bool) -> Optional[List[float]]:
+    """Percentile band of every contiguous `size`-long window (compounded return or mean)."""
+    if size < 1 or size > len(values):
+        return None
+    stats = []
+    for i in range(len(values) - size + 1):
+        w = values[i : i + size]
+        if compound:
+            growth = 1.0
+            for r in w:
+                growth *= 1.0 + r
+            stats.append(growth - 1.0)
+        else:
+            stats.append(statistics.fmean(w))
+    return [percentile(stats, pcts[0]), percentile(stats, pcts[1])]
+
+
+def gate(name: str, result: str, value: Any, rule: str) -> Dict[str, Any]:
+    return {"gate": name, "result": result, "value": value, "rule": rule}
+
+
+def in_band(value: float, band: Optional[List[float]]) -> str:
+    if band is None:
+        return "NOT VERIFIED"
+    return "PASS" if band[0] <= value <= band[1] else "FAIL"
+
+
+def evaluate(
+    repo: Path,
+    lock_path: Path,
+    gates_path: Path,
+    db: Path,
+    log_dir: Path,
+    started_file: Path,
+    now: datetime,
+) -> Dict[str, Any]:
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    g = json.loads(gates_path.read_text(encoding="utf-8"))["paper_to_l1"]
+    run_dir = repo / "research" / "runs" / lock["source_run_id"]
+    run = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    config = json.loads((repo / lock["config"]).read_text(encoding="utf-8"))
+    start_balance = float(config["dry_run_wallet"])
+    oos = run["stages"]["oos"]
+    pcts = g["return_band_percentiles"]
+
+    started = utc(started_file.read_text().strip()) if started_file.is_file() else None
+    bot = load_bot_trades(db) if db.is_file() else None
+    logs = scan_logs(log_dir, started) if started else None
+    closed = bot["closed"] if bot else []
+    days = (now - started).total_seconds() / 86400 if started else 0.0
+    n = len(closed)
+    out: List[Dict[str, Any]] = []
+
+    integrity = [
+        (lock["strategy_file"], lock["sha256"]),
+        (lock["config"], lock["config_sha256"]),
+    ]
+    bad = [p for p, h in integrity if not (repo / p).is_file() or sha256_file(repo / p) != h]
+    out.append(gate("frozen_files_match_lock", "FAIL" if bad else "PASS", bad or "ok", "sha256 == lock"))
+    out.append(
+        gate(
+            "research_verdict",
+            "PASS" if run["verdict"] == g["research_verdict"] else "FAIL",
+            f"{run['verdict']} ({lock['source_run_id']})",
+            f"== {g['research_verdict']}",
+        )
+    )
+    if started is None:
+        out.append(gate("bot_started", "NOT VERIFIED", None, "forward/runtime/started_at exists"))
+    out.append(
+        gate("min_days", "PASS" if days >= g["min_days"] else "FAIL", round(days, 1), f">= {g['min_days']}")
+    )
+    out.append(
+        gate(
+            "min_closed_trades",
+            "PASS" if n >= g["min_closed_trades"] else "FAIL",
+            n,
+            f">= {g['min_closed_trades']}",
+        )
+    )
+
+    enough = n >= g["min_closed_trades"]
+    paper_return = sum(t["profit_abs"] for t in closed) / start_balance
+    bt_trades = sorted(read_trades_csv(run_dir / "trades.csv", "oos"), key=lambda t: t["close_date"])
+    bt_daily = daily_returns(bt_trades, oos["backtest_start"], oos["backtest_end"], oos["starting_balance"])
+    day_band = window_band(bt_daily, int(round(days)), pcts, compound=True) if started else None
+    out.append(
+        gate(
+            "return_in_backtest_band",
+            in_band(paper_return, day_band) if enough else "NOT VERIFIED",
+            {"paper": round(paper_return, 4), "band": day_band and [round(b, 4) for b in day_band]},
+            f"total return within OOS {int(round(days))}-day windows p{pcts[0]}..p{pcts[1]}",
+        )
+    )
+    paper_mean = statistics.fmean(t["profit_ratio"] for t in closed) if closed else 0.0
+    trade_band = window_band([t["profit_ratio"] for t in bt_trades], n, pcts, compound=False)
+    out.append(
+        gate(
+            "mean_trade_in_backtest_band",
+            in_band(paper_mean, trade_band) if enough else "NOT VERIFIED",
+            {
+                "paper": round(paper_mean, 5),
+                "backtest_mean": round(statistics.fmean(t["profit_ratio"] for t in bt_trades), 5),
+                "band": trade_band and [round(b, 5) for b in trade_band],
+            },
+            f"mean profit/trade within OOS {n}-trade windows p{pcts[0]}..p{pcts[1]}",
+        )
+    )
+    dd = max_drawdown(closed, start_balance)
+    dd_cap = oos["max_drawdown_account"] * g["max_drawdown_vs_oos_multiple"]
+    out.append(
+        gate(
+            "max_drawdown",
+            "PASS" if dd <= dd_cap else "FAIL",
+            round(dd, 4),
+            f"<= OOS {oos['max_drawdown_account']:.4f} x {g['max_drawdown_vs_oos_multiple']} = {dd_cap:.4f}",
+        )
+    )
+
+    if logs is None or logs["files"] == 0:
+        out.append(gate("bot_errors", "NOT VERIFIED", None, f"<= {g['max_bot_errors']} ERROR/CRITICAL lines"))
+        out.append(gate("heartbeat", "NOT VERIFIED", None, f"<= {g['max_heartbeat_age_minutes']} min old"))
+    else:
+        ne = len(logs["errors"])
+        out.append(
+            gate(
+                "bot_errors",
+                "PASS" if ne <= g["max_bot_errors"] else "FAIL",
+                {"count": ne, "last": logs["errors"][-5:]},
+                f"<= {g['max_bot_errors']} ERROR/CRITICAL lines since start",
+            )
+        )
+        hb = logs["last_heartbeat"]
+        age = (now - hb).total_seconds() / 60 if hb else None
+        out.append(
+            gate(
+                "heartbeat",
+                "NOT VERIFIED"
+                if age is None
+                else ("PASS" if age <= g["max_heartbeat_age_minutes"] else "FAIL"),
+                None if age is None else round(age, 1),
+                f"last heartbeat <= {g['max_heartbeat_age_minutes']} min old",
+            )
+        )
+    order_dates = bot["open_order_dates"] if bot else None
+    if order_dates is None:
+        out.append(gate("stale_open_orders", "NOT VERIFIED", None, f"<= {g['max_stale_open_orders']}"))
+    else:
+        cutoff = now - timedelta(hours=g["stale_order_hours"])
+        stale = sum(1 for d in order_dates if utc(d) < cutoff)
+        out.append(
+            gate(
+                "stale_open_orders",
+                "PASS" if stale <= g["max_stale_open_orders"] else "FAIL",
+                stale,
+                f"<= {g['max_stale_open_orders']} open orders older than {g['stale_order_hours']} h",
+            )
+        )
+
+    results = {x["result"] for x in out}
+    verdict = "FAIL" if "FAIL" in results else "NOT VERIFIED" if "NOT VERIFIED" in results else "PASS"
+    return {
+        "generated_at_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "strategy": f"{lock['strategy']} v{lock['version']}",
+        "source_run_id": lock["source_run_id"],
+        "started_at_utc": started.strftime("%Y-%m-%dT%H:%M:%SZ") if started else None,
+        "days": round(days, 1),
+        "closed_trades": n,
+        "open_trades": bot["open_trades"] if bot else None,
+        "paper_return": round(paper_return, 4),
+        "paper_max_drawdown": round(dd, 4),
+        "promotion_eligible": bool(lock.get("promotion_eligible")),
+        "verdict": verdict,
+        "gates": out,
+        "recent_trades": closed[-10:],
+    }
+
+
+def render(rep: Dict[str, Any]) -> str:
+    lines = [
+        f"# Forward test report {rep['generated_at_utc'][:10]}",
+        "",
+        f"- **Strategy:** {rep['strategy']} (frozen from `{rep['source_run_id']}`)",
+        f"- **Started:** {rep['started_at_utc'] or 'not started'} · **days:** {rep['days']}",
+        f"- **Closed trades:** {rep['closed_trades']} · **open:** {rep['open_trades']}",
+        f"- **Dry-run return:** {rep['paper_return'] * 100:.2f}%"
+        f" · **max DD:** {rep['paper_max_drawdown'] * 100:.2f}%",
+        f"- **P -> L1 verdict:** {rep['verdict']}"
+        + ("" if rep["promotion_eligible"] else " (not a promotion candidate: research verdict is not PASS)"),
+        "",
+        "Dry-run fills are simulated; this is evidence about signals and drawdown, not live execution.",
+        "",
+        "| Gate | Result | Value | Rule |",
+        "|---|---|---|---|",
+    ]
+    for x in rep["gates"]:
+        value = json.dumps(x["value"], ensure_ascii=False) if not isinstance(x["value"], str) else x["value"]
+        lines.append(f"| {x['gate']} | {x['result']} | {value} | {x['rule']} |")
+    if rep["recent_trades"]:
+        lines += [
+            "",
+            "## Last closed trades",
+            "",
+            "| Pair | Open | Close | Profit | Exit |",
+            "|---|---|---|---|---|",
+        ]
+        for t in rep["recent_trades"]:
+            lines.append(
+                f"| {t['pair']} | {t['open_date'][:16]} | {t['close_date'][:16]} | "
+                f"{t['profit_ratio'] * 100:.2f}% | {t['exit_reason']} |"
+            )
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--repo", default=str(REPO_ROOT))
+    p.add_argument("--lock", default="forward/FORWARD_LOCK.json")
+    p.add_argument("--gates", default="live/live_gates.json")
+    p.add_argument(
+        "--runtime", default="forward/runtime", help="bot user_data dir (sqlite, logs, started_at)"
+    )
+    p.add_argument("--now", help="ISO timestamp (tests); default: current UTC time")
+    p.add_argument("--out", help="directory for report.json and report.md")
+    args = p.parse_args(argv)
+    repo = Path(args.repo)
+    runtime = repo / args.runtime
+    now = utc(args.now) if args.now else datetime.now(timezone.utc)
+    lock = json.loads((repo / args.lock).read_text(encoding="utf-8"))
+    rep = evaluate(
+        repo,
+        repo / args.lock,
+        repo / args.gates,
+        runtime / lock["db_file"],
+        runtime / "logs",
+        runtime / "started_at",
+        now,
+    )
+    md = render(rep)
+    if args.out:
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "report.json").write_text(
+            json.dumps(rep, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        (out / "report.md").write_text(md, encoding="utf-8")
+    print(md)
+    return VERDICT_EXIT[rep["verdict"]]
+
+
+if __name__ == "__main__":
+    sys.exit(main())
