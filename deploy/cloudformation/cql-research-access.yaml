@@ -127,7 +127,7 @@ Resources:
         parameters:
           action:
             type: String
-            allowedValues: [status, sync, download, pipeline, rescore, self-update, forward-start, forward-stop, forward-status, forward-report]
+            allowedValues: [status, sync, download, pipeline, holdout, rescore, self-update, forward-start, forward-stop, forward-status, forward-report]
           gitSha:
             type: String
             description: Commit on origin/main to run (40 hex chars).
@@ -148,6 +148,11 @@ Resources:
             type: String
             default: "n/a"
             allowedPattern: "^[A-Za-z0-9 .,:;()%/+_-]{1,200}$"
+          sourceRun:
+            type: String
+            default: "none"
+            description: Run id whose frozen strategy the holdout action scores.
+            allowedPattern: "^(none|[0-9]{8}-[0-9]{6}_[A-Za-z][A-Za-z0-9]{2,63})$"
         mainSteps:
           - action: aws:runShellScript
             name: cqlResearch
@@ -180,7 +185,8 @@ Resources:
                     exit 0
                   fi
                   exec /opt/crypto-quant-lab/bin/cql-ssm-entry "{{ action }}" "{{ gitSha }}" \
-                    "{{ strategy }}" "{{ epochs }}" "{{ noHyperopt }}" "{{ hypothesis }}"
+                    "{{ strategy }}" "{{ epochs }}" "{{ noHyperopt }}" "{{ hypothesis }}" \
+                    "{{ sourceRun }}"
 
   GitHubResearchRole:
     Type: AWS::IAM::Role

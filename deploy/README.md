@@ -52,8 +52,8 @@ workflow_dispatch（只限 main 分支；GitHub Environment "aws-research"，需
           └─ 明確 Deny：AWS-* 文件（AWS-RunShellScript 等）、Start/ResumeSession、
                          Automation、Create/UpdateDocument、PutParameter、ec2:*、iam:*
 CQL-Research 文件（Command，schema 2.2）
-  └─ action ∈ {status, sync, download, pipeline, rescore, self-update, forward-start, forward-stop, forward-status, forward-report}；gitSha ^[0-9a-f]{40}$；
-     strategy ^[A-Z][A-Za-z0-9]{2,63}$；epochs ^[1-9][0-9]{0,3}$；hypothesis 限安全 ASCII 字元
+  └─ action ∈ {status, sync, download, pipeline, holdout, rescore, self-update, forward-start, forward-stop, forward-status, forward-report}；gitSha ^[0-9a-f]{40}$；
+     strategy ^[A-Z][A-Za-z0-9]{2,63}$；sourceRun `none` 或 run id；epochs ^[1-9][0-9]{0,3}$；hypothesis 限安全 ASCII 字元
   └─ 只執行 /opt/crypto-quant-lab/bin/cql-ssm-entry（root 擁有，人工安裝）
         ├─ 重新驗證所有參數
         ├─ 拒絕不在 origin/main 上的 commit（只執行經 PR 審核的程式碼）
@@ -72,7 +72,7 @@ CQL-Research 文件（Command，schema 2.2）
 
 - `cloudformation/cql-research-access.yaml`：IAM 角色、SSM 文件、artifacts bucket，以及可選的 instance 附加權限。cfn-lint 檢查結果為 0 errors / 0 warnings（ap-east-2）。
 - `ec2/cql-ssm-entry.sh`：SSM 文件呼叫的入口腳本。
-- `../.github/workflows/research-on-ec2.yml`：手動觸發的 workflow（只限 `main`、需 `aws-research` environment 審核）。動作：`status`、`sync`、`download`、`pipeline`、`rescore`（用 EC2 上保留的回測結果檔重新打分既有 run，不重跑回測，會開一個 `research/rescore-<時間>` PR），以及前向測試 bot 的 `forward-start`、`forward-stop`、`forward-status`、`forward-report`（見第 4 節第 9 步）。缺少 environment 變數時會在 preflight 直接失敗並列出缺項。
+- `../.github/workflows/research-on-ec2.yml`：手動觸發的 workflow（只限 `main`、需 `aws-research` environment 審核）。動作：`status`、`sync`、`download`、`pipeline`、`holdout`（把一個已記錄 run 的凍結策略在 holdout 區間跑一次，需 `source_run`；holdout 只能看一次，見第 4 節第 11 步）、`rescore`（用 EC2 上保留的回測結果檔重新打分既有 run，不重跑回測，會開一個 `research/rescore-<時間>` PR），以及前向測試 bot 的 `forward-start`、`forward-stop`、`forward-status`、`forward-report`（見第 4 節第 9 步）。缺少 environment 變數時會在 preflight 直接失敗並列出缺項。
 
 ## 4. 啟用檢查清單（人工依序執行）
 
@@ -138,6 +138,8 @@ CQL-Research 文件（Command，schema 2.2）
    - 代價：merge 進 main 的範本可以擴大 `cql-*` 權限或改 SSM 文件（等於能在 EC2 上執行指令），不再需要主控台步驟。Claude 只部署 `origin/main` 上的範本，用 change set（先列出變更再執行）。
    - 第一次需要人類在主控台用含這段的範本更新一次（Capabilities 勾選 IAM）；之後由 Claude 以 `RoleARN=cql-cfn-exec` 更新，所有既有參數沿用。
    - 撤銷：以 `CreateClaudeUser=false` 更新 stack（同時刪除 user 與執行角色），或停用 access key。
+
+11. **`holdout` 動作（2026-10-20 加入）：** SSM 文件加了 `holdout` 動作與 `sourceRun` 參數（pattern 限 `none` 或 run id）。入口腳本執行 `research.py holdout <sourceRun> --confirm-holdout`：策略檔 sha256、交易對、成本必須和來源 run 相同，只換成 holdout 區間（基本與壓力手續費各一次），用同樣 7 個 gate 打分，紀錄上傳 S3 `runs/<run_id>.tar.gz`。任何 holdout 結果存在後，`holdout` 與 `backtest --split holdout` 都會拒絕再跑。使用前要有已 merge 的事先登記（`research/proposals/`），結果寫入 `research/MEMORY.md` 第 6 節（CLAUDE.md 規則 9）。
 
 **回滾：** 先執行 `forward-stop`，再刪除 CloudFormation stack（S3 bucket 會保留），再刪除 `/opt/crypto-quant-lab`。這兩個動作都不會影響 `/opt/freqtrade` 或 AI Quant Lab。
 

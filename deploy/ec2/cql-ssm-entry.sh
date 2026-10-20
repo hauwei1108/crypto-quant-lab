@@ -10,6 +10,9 @@
 # ec2-user, one job at a time, inside /opt/crypto-quant-lab. It never touches
 # /opt/freqtrade (paper trading) or AI Quant Lab.
 #
+# holdout scores the frozen strategy of one recorded run (SOURCE_RUN) on the
+# holdout split; research.py refuses if the holdout was already looked at.
+#
 # forward-* actions manage the dry-run forward-test bot (compose project
 # cql-forward, docker-compose.forward.yml, strategy frozen in
 # forward/FORWARD_LOCK.json). They only ever address that compose project.
@@ -21,6 +24,7 @@ STRATEGY=${3:-}
 EPOCHS=${4:-200}
 NO_HYPEROPT=${5:-false}
 HYPOTHESIS=${6:-n/a}
+SOURCE_RUN=${7:-none}
 
 BASE=/opt/crypto-quant-lab
 REPO=$BASE/repo
@@ -29,13 +33,14 @@ RUN_USER=ec2-user
 BUCKET=$(cat "$BASE/etc/artifacts-bucket" 2>/dev/null || true)
 
 # Defense in depth: re-validate everything the SSM document already restricted.
-[[ $ACTION =~ ^(status|sync|download|pipeline|rescore|forward-start|forward-stop|forward-status|forward-report)$ ]] || { echo "bad action"; exit 64; }
+[[ $ACTION =~ ^(status|sync|download|pipeline|holdout|rescore|forward-start|forward-stop|forward-status|forward-report)$ ]] || { echo "bad action"; exit 64; }
 [[ $SHA =~ ^[0-9a-f]{40}$ ]] || { echo "bad sha"; exit 64; }
 [[ $STRATEGY =~ ^[A-Z][A-Za-z0-9]{2,63}$ ]] || { echo "bad strategy"; exit 64; }
 [[ $EPOCHS =~ ^[1-9][0-9]{0,3}$ ]] || { echo "bad epochs"; exit 64; }
 [[ $NO_HYPEROPT =~ ^(true|false)$ ]] || { echo "bad noHyperopt"; exit 64; }
 HYPOTHESIS_RE='^[A-Za-z0-9 .,:;()%/+_-]{1,200}$'
 [[ $HYPOTHESIS =~ $HYPOTHESIS_RE ]] || { echo "bad hypothesis"; exit 64; }
+[[ $SOURCE_RUN =~ ^(none|[0-9]{8}-[0-9]{6}_[A-Za-z][A-Za-z0-9]{2,63})$ ]] || { echo "bad sourceRun"; exit 64; }
 
 as_user() { runuser -u "$RUN_USER" -- env CQL_RUNNER=docker CQL_RESEARCH_DIR="$RESULTS" "$@"; }
 FWD_COMPOSE=(docker compose -p cql-forward -f "$REPO/docker-compose.forward.yml")
@@ -52,6 +57,19 @@ forward_status() {
     tail -n 15 "$FWD_RUNTIME/logs/freqtrade.log"
   fi
   free -m
+}
+
+# Print the tail of a research.py run and upload its run directory to S3.
+ship_run() {
+  printf '%s\n' "$1" | tail -n 60
+  local run_id
+  run_id=$(printf '%s\n' "$1" | sed -n 's/^CQL_RUN_ID=//p' | tail -n 1)
+  if [[ -n $run_id && -n $BUCKET ]]; then
+    tar -C "$RESULTS/runs" -czf "/tmp/$run_id.tar.gz" "$run_id"
+    aws s3 cp --only-show-errors "/tmp/$run_id.tar.gz" "s3://$BUCKET/runs/$run_id.tar.gz"
+    rm -f "/tmp/$run_id.tar.gz"
+    echo "uploaded s3://$BUCKET/runs/$run_id.tar.gz"
+  fi
 }
 
 # Read-only; no checkout, so it also works while a research job holds the lock.
@@ -150,15 +168,18 @@ case $ACTION in
     out=$(as_user python3 scripts/research.py "${args[@]}" 2>&1)
     rc=$?
     set -e
-    printf '%s\n' "$out" | tail -n 60
-    run_id=$(printf '%s\n' "$out" | sed -n 's/^CQL_RUN_ID=//p' | tail -n 1)
-    if [[ -n $run_id && -n $BUCKET ]]; then
-      tar -C "$RESULTS/runs" -czf "/tmp/$run_id.tar.gz" "$run_id"
-      aws s3 cp --only-show-errors "/tmp/$run_id.tar.gz" "s3://$BUCKET/runs/$run_id.tar.gz"
-      rm -f "/tmp/$run_id.tar.gz"
-      echo "uploaded s3://$BUCKET/runs/$run_id.tar.gz"
-    fi
+    ship_run "$out"
     # research.py: 0 PASS, 1 FAIL (both are valid research outcomes), 2 NOT VERIFIED
+    [[ $rc -le 1 ]] || exit "$rc"
+    ;;
+  holdout)
+    [[ $SOURCE_RUN != none ]] || { echo "holdout needs sourceRun"; exit 64; }
+    set +e
+    out=$(as_user python3 scripts/research.py holdout "$SOURCE_RUN" --confirm-holdout \
+      --hypothesis "$HYPOTHESIS" 2>&1)
+    rc=$?
+    set -e
+    ship_run "$out"
     [[ $rc -le 1 ]] || exit "$rc"
     ;;
   rescore)

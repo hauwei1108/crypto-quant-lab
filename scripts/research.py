@@ -9,6 +9,7 @@ a local install (CQL_RUNNER=local, used by CI).
     python3 scripts/research.py pipeline EmaTrendV1 --hypothesis "..."
     python3 scripts/research.py backtest EmaTrendV1 --split out_of_sample \
         --params research/runs/<run_id>/params.json
+    python3 scripts/research.py holdout <run_id> --confirm-holdout --hypothesis "..."
     python3 scripts/research.py index
     python3 scripts/research.py import-run /path/to/<run_id>
     python3 scripts/research.py rescore [<run_id> ...]
@@ -544,6 +545,7 @@ def render_summary(rec: Dict[str, Any]) -> str:
         + (" (dirty working tree)" if rec["git"]["dirty"] else ""),
         f"- **Freqtrade:** {rec['environment']['freqtrade_version']} via {rec['environment']['runner']}",
         f"- **Hypothesis:** {rec.get('hypothesis') or 'n/a'}",
+        *([f"- **Source run (frozen strategy):** {rec['source_run']}"] if rec.get("source_run") else []),
         f"- **Market:** {rec['data'].get('market', 'spot')}",
         f"- **Pairs / timeframe:** {', '.join(rec['data']['pairs'])} / {rec['data']['timeframe']}",
         f"- **Costs:** fee {rec['costs']['fee']} per side; stress fee {rec['costs']['stress_fee']}. "
@@ -588,8 +590,9 @@ def rebuild_index(settings: Settings) -> Path:
     rows = []
     for run_json in sorted(runs_dir.glob("*/run.json")):
         rec = load_json(run_json)
-        oos = rec.get("stages", {}).get("oos", {})
-        stress = rec.get("stages", {}).get("oos_stress", {})
+        stages = rec.get("stages", {})
+        oos = stages.get("oos") or stages.get("holdout", {})  # holdout runs fill the OOS columns
+        stress = stages.get("oos_stress") or stages.get("holdout_stress", {})
         reasons = "; ".join(rec.get("failure_reasons", []))[:160]
         rows.append(
             f"| [{rec['run_id']}](runs/{rec['run_id']}/summary.md) | {rec['strategy']['name']} "
@@ -621,7 +624,12 @@ def append_failure(settings: Settings, rec: Dict[str, Any]) -> None:
         "",
         f"- Verdict: FAIL ({rec['run_type']})",
         f"- Hypothesis: {rec.get('hypothesis') or 'n/a'}",
-        f"- Data: IS {splits.get('in_sample')}, OOS {splits.get('out_of_sample')}",
+        f"- Data: IS {splits.get('in_sample')}, OOS {splits.get('out_of_sample')}"
+        + (
+            f", holdout {splits['holdout']} (source run {rec.get('source_run')})"
+            if "holdout" in splits
+            else ""
+        ),
         f"- Record: [runs/{rec['run_id']}/summary.md](runs/{rec['run_id']}/summary.md)",
         "- Failed gates:",
         *[f"  - {r}" for r in rec["failure_reasons"]],
@@ -860,6 +868,9 @@ def cmd_backtest(settings: Settings, args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    if args.split == "holdout" and _holdout_used(settings):
+        print(f"Holdout already used by {', '.join(_holdout_used(settings))}.", file=sys.stderr)
+        return 2
     rec, run_dir, cfg = new_record(settings, args.strategy, f"backtest-{args.split}", args.hypothesis)
     timerange = cfg["splits"][args.split]
     fee = args.fee if args.fee is not None else cfg["costs"]["fee"]
@@ -890,6 +901,146 @@ def cmd_backtest(settings: Settings, args: argparse.Namespace) -> int:
         set_params(settings, args.strategy, None)
         rec["failure_reasons"] = [f"{type(e).__name__}: {e}"]
     rec["verdict"] = "NOT VERIFIED"
+    save_record(settings, run_dir, rec)
+    return VERDICT_EXIT[rec["verdict"]]
+
+
+HOLDOUT_RUN_TYPE = "holdout"
+
+
+def _run_dirs(settings: Settings) -> List[Path]:
+    """Run directories in the active research dir and in the repo's records (EC2 keeps them apart)."""
+    roots = {settings.research_dir / "runs", REPO_ROOT / "research" / "runs"}
+    return sorted({p.parent.resolve() for root in roots for p in root.glob("*/run.json")})
+
+
+def _holdout_used(settings: Settings) -> List[str]:
+    """Run ids that have already looked at holdout data (a backtest result exists)."""
+    used = []
+    for d in _run_dirs(settings):
+        rec = load_json(d / "run.json")
+        is_holdout = rec.get("run_type") in (HOLDOUT_RUN_TYPE, "backtest-holdout")
+        if is_holdout and any(m.get("result_file") for m in rec.get("stages", {}).values()):
+            used.append(rec["run_id"])
+    return used
+
+
+def cmd_holdout(settings: Settings, args: argparse.Namespace) -> int:
+    """Score one recorded run's frozen strategy on the holdout split, once.
+
+    Same gates as the pipeline: holdout at the base fee stands in for OOS,
+    holdout at the stress fee for oos_stress, and the degradation gate compares
+    the holdout daily Sharpe with the source run's IS daily Sharpe. The strategy
+    file must hash to the source run's sha256 and the pairs/costs must match,
+    so the only thing that changes is the data period.
+    """
+    if not args.confirm_holdout:
+        print(
+            "Holdout is reserved (CLAUDE.md rule 9). Re-run with --confirm-holdout after a "
+            "pre-registration is merged and log the use in research/MEMORY.md.",
+            file=sys.stderr,
+        )
+        return 2
+    if not re.fullmatch(r"\d{8}-\d{6}_[A-Za-z][A-Za-z0-9_]{2,63}", args.source_run):
+        raise ValueError(f"bad run id {args.source_run!r}")
+    used = _holdout_used(settings)
+    if used:
+        print(f"Holdout already used by {', '.join(used)}; it can be looked at only once.", file=sys.stderr)
+        return 2
+    src_dir = next((d for d in _run_dirs(settings) if d.name == args.source_run), None)
+    if src_dir is None:
+        raise FileNotFoundError(f"source run {args.source_run} not found")
+    src = load_json(src_dir / "run.json")
+    if not (src.get("validation") or {}).get("gates"):
+        raise ValueError(f"{args.source_run} has no validation gates (not a pipeline run)")
+    strategy = src["strategy"]["name"]
+
+    gates = load_json(settings.gates_file)
+    rec, run_dir, cfg = new_record(settings, strategy, HOLDOUT_RUN_TYPE, args.hypothesis)
+    timerange = cfg["splits"]["holdout"]
+    rec["data"]["splits"] = {"holdout": timerange}
+    rec["source_run"] = args.source_run
+    bt_root = f"{settings.userdir}/backtest_results/{rec['run_id']}"
+    try:
+        _prepare(settings, rec, strategy, cfg)
+        if rec["strategy"]["sha256"] != src["strategy"]["sha256"]:
+            raise ValueError(
+                f"{strategy}.py sha256 {rec['strategy']['sha256'][:12]} != source run "
+                f"{src['strategy']['sha256'][:12]} (not the frozen version)"
+            )
+        for key in ("market", "pairs", "timeframe"):
+            if rec["data"].get(key) != src["data"].get(key, "spot" if key == "market" else None):
+                raise ValueError(f"data.{key} differs from the source run")
+        if rec["costs"] != src["costs"]:
+            raise ValueError("costs differ from the source run")
+        params_file: Optional[Path] = None
+        if src.get("params"):
+            params_file = run_dir / "params.json"
+            shutil.copyfile(src_dir / "params.json", params_file)
+            rec["params"] = load_json(params_file)
+        end = timerange.split("-")[1]
+        expected_end = date(int(end[:4]), int(end[4:6]), int(end[6:8])) if end else None
+
+        stages: Dict[str, Any] = {}
+        trades: List[Dict[str, Any]] = []
+
+        def stage(name: str, fee: float) -> Dict[str, Any]:
+            set_params(settings, strategy, params_file)
+            zip_path = run_backtest(settings, strategy, timerange, fee, f"{bt_root}/{name}", cfg["market"])
+            stats = load_backtest_stats(zip_path, strategy)
+            m = summarize_stats(stats, zip_path)
+            m.update({"timerange": timerange, "fee": fee})
+            stages[name] = m
+            rec["stages"] = stages
+            trades.extend(trade_rows(name, stats))
+            write_trades_csv(run_dir / "trades.csv", trades)
+            # Data must reach the end of the split, or the test silently covers less.
+            last = date.fromisoformat(str(stats["backtest_end"])[:10])
+            if expected_end and last < expected_end - timedelta(days=1):
+                raise ValueError(f"data ends {last}, holdout runs to {expected_end}: download first")
+            return stats
+
+        hold = stage("holdout", rec["costs"]["fee"])
+        stage("holdout_stress", rec["costs"]["stress_fee"])
+        set_params(settings, strategy, None)
+
+        is_name = "is_optimized" if "is_optimized" in src["stages"] else "is"
+        hold_daily = stage_daily_returns(hold)
+        validation = evaluate_gates(
+            gates,
+            src["stages"][is_name],
+            stages["holdout"],
+            stages["holdout_stress"],
+            trade_profits(hold),
+            hold_daily,
+        )
+        sensitivity = {}
+        for block in RESCORE_BLOCK_SENSITIVITY:
+            ci = block_bootstrap_mean_ci(
+                hold_daily, RESCORE_SENSITIVITY_SAMPLES, gates["bootstrap_seed"], block
+            )
+            sensitivity[str(block)] = ci[0] if ci else None
+        rec["validation"] = {
+            "applies_to": "gates named oos_* are evaluated on the holdout stages; IS daily Sharpe "
+            f"comes from {args.source_run} stage {is_name}",
+            "gates": validation["gates"],
+            "bootstrap_daily_mean_ci95": validation["bootstrap_daily_mean_ci95"],
+            "legacy": validation["legacy"],
+            "gates_config": gates,
+            "holdout_days": len(hold_daily),
+            "days_with_pnl": sum(1 for r in hold_daily if r != 0),
+            "mean_daily_return": statistics.fmean(hold_daily) if hold_daily else None,
+            "block_ci_lower_sensitivity": {
+                "samples": RESCORE_SENSITIVITY_SAMPLES,
+                "by_mean_block_days": sensitivity,
+            },
+        }
+        rec["verdict"] = validation["verdict"]
+        rec["failure_reasons"] = validation["failure_reasons"]
+    except Exception as e:  # noqa: BLE001 - every failure must be recorded
+        set_params(settings, strategy, None)
+        rec["verdict"] = "NOT VERIFIED"
+        rec["failure_reasons"] = [f"{type(e).__name__}: {e}"]
     save_record(settings, run_dir, rec)
     return VERDICT_EXIT[rec["verdict"]]
 
@@ -1071,8 +1222,9 @@ def cmd_rescore(settings: Settings, args: argparse.Namespace) -> int:
         run_dirs = [d for d in run_dirs if d.name in set(args.run_ids)]
     worst = 0
     for run_dir in run_dirs:
-        if not (load_json(run_dir / "run.json").get("validation") or {}).get("gates"):
-            continue  # single backtests and NOT VERIFIED runs have nothing to re-score
+        rec = load_json(run_dir / "run.json")
+        if not (rec.get("validation") or {}).get("gates") or rec.get("run_type") == HOLDOUT_RUN_TYPE:
+            continue  # single backtests, holdout checks and NOT VERIFIED runs have nothing to re-score
         r = rescore_run(settings, run_dir, gates)
         print(f"{r['run_id']}: {r['original']['verdict']} -> {r['verdict']} {r.get('error', '')}".rstrip())
         worst = max(worst, VERDICT_EXIT[r["verdict"]])
@@ -1138,6 +1290,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--hypothesis")
     p.add_argument("--confirm-holdout", action="store_true")
     p.set_defaults(func=cmd_backtest)
+
+    p = sub.add_parser("holdout", help="score a recorded run's frozen strategy on the holdout, once")
+    p.add_argument("source_run", help="run id whose strategy file (sha256), pairs and params are tested")
+    p.add_argument("--hypothesis", help="what this check is testing (recorded)")
+    p.add_argument("--confirm-holdout", action="store_true")
+    p.set_defaults(func=cmd_holdout)
 
     p = sub.add_parser("import-run", help="import a run directory produced on EC2")
     p.add_argument("run_dir")

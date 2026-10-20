@@ -11,7 +11,7 @@ on:
     inputs:
       action:
         type: choice
-        options: [status, sync, download, pipeline, rescore, self-update, forward-start, forward-stop, forward-status, forward-report]
+        options: [status, sync, download, pipeline, holdout, rescore, self-update, forward-start, forward-stop, forward-status, forward-report]
         default: status
       strategy:
         type: string
@@ -25,6 +25,10 @@ on:
       hypothesis:
         type: string
         default: "n/a"
+      source_run:
+        description: "holdout only: run id whose frozen strategy is scored"
+        type: string
+        default: "none"
 
 permissions:
   contents: read
@@ -53,6 +57,7 @@ jobs:
       IN_EPOCHS: ${{ inputs.epochs }}
       IN_NO_HYPEROPT: ${{ inputs.no_hyperopt }}
       IN_HYPOTHESIS: ${{ inputs.hypothesis }}
+      IN_SOURCE_RUN: ${{ inputs.source_run }}
     steps:
       - uses: actions/checkout@v4
 
@@ -72,6 +77,7 @@ jobs:
           [[ $IN_EPOCHS =~ ^[1-9][0-9]{0,3}$ ]] || { echo "bad epochs"; exit 1; }
           re='^[A-Za-z0-9 .,:;()%/+_-]{1,200}$'
           [[ $IN_HYPOTHESIS =~ $re ]] || { echo "bad hypothesis"; exit 1; }
+          [[ $IN_SOURCE_RUN =~ ^(none|[0-9]{8}-[0-9]{6}_[A-Za-z][A-Za-z0-9]{2,63})$ ]] || { echo "bad source_run"; exit 1; }
           test -f "user_data/strategies/${IN_STRATEGY}.py" || { echo "unknown strategy"; exit 1; }
 
       # Prints only non-secret OIDC claims (never the token) so a trust-policy
@@ -96,8 +102,8 @@ jobs:
         id: send
         run: |
           params=$(jq -nc --arg a "$IN_ACTION" --arg s "$GITHUB_SHA" --arg st "$IN_STRATEGY" \
-            --arg e "$IN_EPOCHS" --arg n "$IN_NO_HYPEROPT" --arg h "$IN_HYPOTHESIS" \
-            '{action:[$a],gitSha:[$s],strategy:[$st],epochs:[$e],noHyperopt:[$n],hypothesis:[$h]}')
+            --arg e "$IN_EPOCHS" --arg n "$IN_NO_HYPEROPT" --arg h "$IN_HYPOTHESIS" --arg r "$IN_SOURCE_RUN" \
+            '{action:[$a],gitSha:[$s],strategy:[$st],epochs:[$e],noHyperopt:[$n],hypothesis:[$h],sourceRun:[$r]}')
           cmd_id=$(aws ssm send-command --document-name CQL-Research \
             --instance-ids "$INSTANCE_ID" --parameters "$params" \
             --output-s3-bucket-name "$BUCKET" --output-s3-key-prefix ssm-output \
@@ -133,7 +139,7 @@ jobs:
           fi
 
       - name: Import run record and open PR
-        if: inputs.action == 'pipeline' && steps.wait.outputs.run_id != ''
+        if: (inputs.action == 'pipeline' || inputs.action == 'holdout') && steps.wait.outputs.run_id != ''
         env:
           RUN_ID: ${{ steps.wait.outputs.run_id }}
           GH_TOKEN: ${{ github.token }}

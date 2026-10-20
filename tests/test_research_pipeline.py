@@ -151,3 +151,71 @@ def test_futures_strategy_runs_on_futures(workspace):
     assert all(f["exists"] for f in rec["data"]["files"])
     rows = (run / "trades.csv").read_text().splitlines()[1:]
     assert any(r.split(",")[6] == "True" for r in rows), "short trades must be recorded"
+
+
+def _set_holdout(ws, timerange):
+    splits_file = ws["research"] / "splits.json"
+    splits = json.loads(splits_file.read_text())
+    splits["splits"]["holdout"] = timerange
+    splits_file.write_text(json.dumps(splits))
+
+
+def test_holdout_check_scores_frozen_run_once(workspace):
+    _set_holdout(workspace, "20240601-20240719")  # synthetic data ends 2024-07-19
+    proc = _research(workspace, "pipeline", "EmaTrendV1", "--no-hyperopt")
+    assert proc.returncode in (0, 1), proc.stdout[-3000:] + proc.stderr[-3000:]
+    src_id = proc.stdout.strip().splitlines()[-1].removeprefix("CQL_RUN_ID=")
+    runs = workspace["research"] / "runs"
+
+    assert _research(workspace, "holdout", src_id).returncode == 2, "needs --confirm-holdout"
+    assert len(list(runs.iterdir())) == 1
+
+    proc = _research(workspace, "holdout", src_id, "--confirm-holdout", "--hypothesis", "ci holdout")
+    assert proc.returncode in (0, 1), proc.stdout[-3000:] + proc.stderr[-3000:]
+    run_id = proc.stdout.strip().splitlines()[-1].removeprefix("CQL_RUN_ID=")
+    rec = json.loads((runs / run_id / "run.json").read_text())
+    src = json.loads((runs / src_id / "run.json").read_text())
+    assert rec["run_type"] == "holdout" and rec["source_run"] == src_id
+    assert set(rec["stages"]) == {"holdout", "holdout_stress"}
+    assert rec["stages"]["holdout_stress"]["fee"] == 0.002
+    assert rec["strategy"]["sha256"] == src["strategy"]["sha256"]
+    assert rec["data"]["splits"] == {"holdout": "20240601-20240719"}
+    assert len(rec["validation"]["gates"]) == 7 and rec["verdict"] in ("PASS", "FAIL")
+    assert set(rec["validation"]["block_ci_lower_sensitivity"]["by_mean_block_days"]) == {"1", "5", "20"}
+    assert {r.split(",")[0] for r in (runs / run_id / "trades.csv").read_text().splitlines()[1:]} <= {
+        "holdout",
+        "holdout_stress",
+    }
+    assert run_id in (workspace["research"] / "RUNS.md").read_text()
+
+    # The holdout can be looked at only once, by either command.
+    assert _research(workspace, "holdout", src_id, "--confirm-holdout").returncode == 2
+    proc = _research(workspace, "backtest", "EmaTrendV1", "--split", "holdout", "--confirm-holdout")
+    assert proc.returncode == 2
+    assert len(list(runs.iterdir())) == 2
+    assert _research(workspace, "rescore").returncode == 0, "rescore skips holdout runs"
+
+
+def test_holdout_refuses_changed_strategy(workspace):
+    proc = _research(workspace, "pipeline", "EmaTrendV1", "--no-hyperopt")
+    src_id = proc.stdout.strip().splitlines()[-1].removeprefix("CQL_RUN_ID=")
+    strategy = workspace["strategies"] / "EmaTrendV1.py"
+    strategy.write_text(strategy.read_text() + "\n# edited after the source run\n")
+
+    proc = _research(workspace, "holdout", src_id, "--confirm-holdout")
+    assert proc.returncode == 2
+    run_id = proc.stdout.strip().splitlines()[-1].removeprefix("CQL_RUN_ID=")
+    rec = json.loads((workspace["research"] / "runs" / run_id / "run.json").read_text())
+    assert rec["verdict"] == "NOT VERIFIED" and "sha256" in rec["failure_reasons"][0]
+    assert not rec["stages"], "no backtest may run on a different strategy version"
+
+
+def test_holdout_needs_data_to_the_end_of_the_split(workspace):
+    _set_holdout(workspace, "20240601-20240901")  # synthetic data ends 2024-07-19
+    proc = _research(workspace, "pipeline", "EmaTrendV1", "--no-hyperopt")
+    src_id = proc.stdout.strip().splitlines()[-1].removeprefix("CQL_RUN_ID=")
+    proc = _research(workspace, "holdout", src_id, "--confirm-holdout")
+    assert proc.returncode == 2
+    run_id = proc.stdout.strip().splitlines()[-1].removeprefix("CQL_RUN_ID=")
+    rec = json.loads((workspace["research"] / "runs" / run_id / "run.json").read_text())
+    assert rec["verdict"] == "NOT VERIFIED" and "download first" in rec["failure_reasons"][0]
