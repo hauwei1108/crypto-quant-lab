@@ -52,7 +52,7 @@ workflow_dispatch（只限 main 分支；GitHub Environment "aws-research"，需
           └─ 明確 Deny：AWS-* 文件（AWS-RunShellScript 等）、Start/ResumeSession、
                          Automation、Create/UpdateDocument、PutParameter、ec2:*、iam:*
 CQL-Research 文件（Command，schema 2.2）
-  └─ action ∈ {status, sync, download, pipeline}；gitSha ^[0-9a-f]{40}$；
+  └─ action ∈ {status, sync, download, pipeline, rescore}；gitSha ^[0-9a-f]{40}$；
      strategy ^[A-Z][A-Za-z0-9]{2,63}$；epochs ^[1-9][0-9]{0,3}$；hypothesis 限安全 ASCII 字元
   └─ 只執行 /opt/crypto-quant-lab/bin/cql-ssm-entry（root 擁有，人工安裝）
         ├─ 重新驗證所有參數
@@ -72,7 +72,7 @@ CQL-Research 文件（Command，schema 2.2）
 
 - `cloudformation/cql-research-access.yaml`：IAM 角色、SSM 文件、artifacts bucket，以及可選的 instance 附加權限。cfn-lint 檢查結果為 0 errors / 0 warnings（ap-east-2）。
 - `ec2/cql-ssm-entry.sh`：SSM 文件呼叫的入口腳本。
-- `../.github/workflows/research-on-ec2.yml`：手動觸發的 workflow（只限 `main`、需 `aws-research` environment 審核）。動作：`status`、`sync`、`download`、`pipeline`。缺少 environment 變數時會在 preflight 直接失敗並列出缺項。
+- `../.github/workflows/research-on-ec2.yml`：手動觸發的 workflow（只限 `main`、需 `aws-research` environment 審核）。動作：`status`、`sync`、`download`、`pipeline`、`rescore`（用 EC2 上保留的回測結果檔重新打分既有 run，不重跑回測，會開一個 `research/rescore-<時間>` PR）。缺少 environment 變數時會在 preflight 直接失敗並列出缺項。
 
 ## 4. 啟用檢查清單（人工依序執行）
 

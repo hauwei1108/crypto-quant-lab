@@ -1,5 +1,5 @@
 {
-    "_comment": "Out-of-sample gates. A run is PASS only if every gate passes. Loosening a gate must be justified in research/MEMORY.md.",
+    "_comment": "Out-of-sample gates. A run is PASS only if every gate passes. Loosening a gate must be justified in research/MEMORY.md. Since 2026-10-20 oos_bootstrap_mean_ci_lower applies to the mean DAILY return of the realized equity curve (stationary block bootstrap, mean block bootstrap_mean_block_days) and oos_to_is_sharpe_min_ratio to the annualized daily Sharpe; the per-trade versions are kept as legacy comparisons.",
     "oos_min_trades": 30,
     "oos_min_profit_total": 0.0,
     "oos_min_profit_factor": 1.1,
@@ -8,5 +8,6 @@
     "oos_bootstrap_mean_ci_lower": 0.0,
     "oos_to_is_sharpe_min_ratio": 0.3,
     "bootstrap_samples": 10000,
-    "bootstrap_seed": 42
+    "bootstrap_seed": 42,
+    "bootstrap_mean_block_days": 10
 }

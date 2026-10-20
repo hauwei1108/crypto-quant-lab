@@ -11,7 +11,7 @@ on:
     inputs:
       action:
         type: choice
-        options: [status, sync, download, pipeline, self-update]
+        options: [status, sync, download, pipeline, rescore, self-update]
         default: status
       strategy:
         type: string
@@ -122,6 +122,8 @@ jobs:
           echo "status=$status" >> "$GITHUB_OUTPUT"
           run_id=$(sed -n 's/^CQL_RUN_ID=//p' ssm-stdout.txt | tail -n1)
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          rescore_id=$(sed -n 's/^CQL_RESCORE_ID=//p' ssm-stdout.txt | tail -n1)
+          echo "rescore_id=$rescore_id" >> "$GITHUB_OUTPUT"
           if [ "$status" != Success ]; then
             echo "SSM status: $status"
             echo "--- SSM stderr (last 60 lines) ---"
@@ -152,3 +154,25 @@ jobs:
           gh pr create --base main --head "research/$RUN_ID" \
             --title "research: $RUN_ID ($verdict)" \
             --body "Run record produced on EC2 by workflow run ${{ github.run_id }}. Verdict: **$verdict**. Fill in FAILED_STRATEGIES.md analysis / MEMORY.md before merging."
+
+      - name: Import rescore results and open PR
+        if: inputs.action == 'rescore' && steps.wait.outputs.rescore_id != ''
+        env:
+          RESCORE_ID: ${{ steps.wait.outputs.rescore_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $RESCORE_ID =~ ^rescore-[0-9]{8}-[0-9]{6}$ ]] || exit 1
+          mkdir -p "$RUNNER_TEMP/rescore"
+          aws s3 cp "s3://$BUCKET/runs/$RESCORE_ID.tar.gz" "$RUNNER_TEMP/rescore.tar.gz"
+          tar -C "$RUNNER_TEMP/rescore" -xzf "$RUNNER_TEMP/rescore.tar.gz"
+          python3 scripts/research.py import-rescore "$RUNNER_TEMP/rescore/$RESCORE_ID"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "research/$RESCORE_ID"
+          git add research/
+          git commit -m "research: $RESCORE_ID (re-score recorded runs with current gates)"
+          git push -u origin "research/$RESCORE_ID"
+          gh workflow run ci.yml --ref "research/$RESCORE_ID"
+          gh pr create --base main --head "research/$RESCORE_ID" \
+            --title "research: $RESCORE_ID" \
+            --body "Re-scored recorded runs on EC2 (workflow run ${{ github.run_id }}); no new backtests. See research/RESCORE.md. Interpret in MEMORY.md before merging."

@@ -11,6 +11,8 @@ a local install (CQL_RUNNER=local, used by CI).
         --params research/runs/<run_id>/params.json
     python3 scripts/research.py index
     python3 scripts/research.py import-run /path/to/<run_id>
+    python3 scripts/research.py rescore [<run_id> ...]
+    python3 scripts/research.py import-rescore /path/to/rescore-<ts>
 
 Every pipeline/backtest run writes research/runs/<run_id>/ (run.json,
 summary.md, params.json) and refreshes research/RUNS.md. FAIL runs are also
@@ -24,6 +26,7 @@ Exit codes: 0 = PASS, 1 = FAIL, 2 = NOT VERIFIED.
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import os
@@ -35,7 +38,7 @@ import statistics
 import subprocess
 import sys
 import zipfile
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -274,8 +277,9 @@ METRIC_KEYS = [
     "total_trades", "profit_total", "profit_total_abs", "profit_factor",
     "max_drawdown_account", "sharpe", "sortino", "calmar", "cagr", "winrate",
     "expectancy", "market_change", "p_value", "backtest_start", "backtest_end",
-    "backtest_days", "trades_per_day",
+    "backtest_days", "trades_per_day", "starting_balance",
 ]  # fmt: skip
+TRADE_COLUMNS = ["stage", "pair", "open_date", "close_date", "profit_ratio", "profit_abs"]
 
 
 def summarize_stats(stats: Dict[str, Any], result_zip: Path) -> Dict[str, Any]:
@@ -286,6 +290,7 @@ def summarize_stats(stats: Dict[str, Any], result_zip: Path) -> Dict[str, Any]:
         for r in stats.get("results_per_pair", [])
         if r.get("key") != "TOTAL"
     }
+    metrics["sharpe_daily"] = daily_sharpe(stage_daily_returns(stats))
     metrics["result_file"] = result_zip.name
     metrics["result_sha256"] = sha256_file(result_zip)
     return metrics
@@ -293,6 +298,78 @@ def summarize_stats(stats: Dict[str, Any], result_zip: Path) -> Dict[str, Any]:
 
 def trade_profits(stats: Dict[str, Any]) -> List[float]:
     return [float(t["profit_ratio"]) for t in stats.get("trades", [])]
+
+
+def trade_rows(stage: str, stats: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The per-trade fields later re-scoring needs (archived as trades.csv in the run dir)."""
+    return [{"stage": stage, **{k: t.get(k) for k in TRADE_COLUMNS[1:]}} for t in stats.get("trades", [])]
+
+
+def write_trades_csv(path: Path, rows: List[Dict[str, Any]]) -> None:
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=TRADE_COLUMNS, lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+
+
+def read_trades_csv(path: Path, stage: str) -> List[Dict[str, Any]]:
+    with open(path, encoding="utf-8", newline="") as f:
+        return [
+            dict(r, profit_ratio=float(r["profit_ratio"]), profit_abs=float(r["profit_abs"]))
+            for r in csv.DictReader(f)
+            if r["stage"] == stage
+        ]
+
+
+# --------------------------------------------------------------------------- daily equity curve
+
+
+def daily_returns(trades: List[Dict[str, Any]], start: Any, end: Any, starting_balance: float) -> List[float]:
+    """Daily returns of the realized equity curve over the whole backtest period.
+
+    P&L is booked on each trade's close day (as Freqtrade's daily_profit and
+    SharpeHyperOptLossDaily do); open positions are not marked to market. Days
+    without a closed trade count as 0 % days. All pairs share one equity curve,
+    so trades of correlated pairs that close together land in the same day.
+    """
+    first = date.fromisoformat(str(start)[:10])
+    end_ts = str(end)
+    last = date.fromisoformat(end_ts[:10])
+    if end_ts[11:19] in ("", "00:00:00"):
+        last -= timedelta(days=1)  # Freqtrade timeranges end exclusive at midnight
+    pnl: Dict[date, float] = {}
+    for t in trades:
+        day = date.fromisoformat(str(t["close_date"])[:10])
+        if day < first:
+            raise ValueError(f"trade closed {day} before backtest start {first}")
+        pnl[day] = pnl.get(day, 0.0) + float(t["profit_abs"])
+    if pnl:
+        last = max(last, max(pnl))
+    equity = float(starting_balance)
+    out = []
+    day = first
+    while day <= last:
+        if equity <= 0:
+            raise ValueError(f"equity curve hit {equity} on {day}")
+        p = pnl.get(day, 0.0)
+        out.append(p / equity)
+        equity += p
+        day += timedelta(days=1)
+    return out
+
+
+def stage_daily_returns(stats: Dict[str, Any]) -> List[float]:
+    return daily_returns(
+        stats.get("trades", []), stats["backtest_start"], stats["backtest_end"], stats["starting_balance"]
+    )
+
+
+def daily_sharpe(returns: List[float]) -> Optional[float]:
+    """Annualized Sharpe of daily returns (risk-free 0, 365 trading days)."""
+    if len(returns) < 2:
+        return None
+    sd = statistics.stdev(returns)
+    return statistics.fmean(returns) / sd * 365**0.5 if sd > 0 else None
 
 
 # --------------------------------------------------------------------------- validation
@@ -305,6 +382,36 @@ def bootstrap_mean_ci(values: List[float], samples: int, seed: int) -> Optional[
     n = len(values)
     means = sorted(statistics.fmean(rng.choices(values, k=n)) for _ in range(samples))
     return [means[int(0.025 * samples)], means[int(0.975 * samples) - 1]]
+
+
+def block_bootstrap_mean_ci(
+    values: List[float], samples: int, seed: int, mean_block: float
+) -> Optional[List[float]]:
+    """95 % CI of the mean via the stationary bootstrap (Politis & Romano 1994).
+
+    Resamples blocks of consecutive values with geometric lengths (mean
+    `mean_block`), wrapping around the end, so serial dependence inside a block
+    survives resampling. mean_block=1 reduces to the iid bootstrap.
+    """
+    if len(values) < 2:
+        return None
+    rng = random.Random(seed)
+    n = len(values)
+    p_new = 1.0 / mean_block
+    means = []
+    for _ in range(samples):
+        i = rng.randrange(n)
+        total = 0.0
+        for _ in range(n):
+            total += values[i]
+            i = rng.randrange(n) if rng.random() < p_new else (i + 1) % n
+        means.append(total / n)
+    means.sort()
+    return [means[int(0.025 * samples)], means[int(0.975 * samples) - 1]]
+
+
+def _ratio(num: Optional[float], den: Optional[float]) -> Optional[float]:
+    return num / den if num is not None and den is not None and den > 0 else None
 
 
 def _gate(name: str, value: Any, op: str, threshold: float) -> Dict[str, Any]:
@@ -327,13 +434,17 @@ def evaluate_gates(
     oos_m: Dict[str, Any],
     stress_m: Dict[str, Any],
     oos_profits: List[float],
+    oos_daily: List[float],
 ) -> Dict[str, Any]:
-    ci = bootstrap_mean_ci(oos_profits, gates["bootstrap_samples"], gates["bootstrap_seed"])
-    is_sharpe, oos_sharpe = is_m.get("sharpe"), oos_m.get("sharpe")
-    sharpe_ratio = (
-        oos_sharpe / is_sharpe if is_sharpe is not None and oos_sharpe is not None and is_sharpe > 0 else None
+    """Gate a run. Significance and degradation use the daily equity curve.
+
+    The pre-2026-10-20 per-trade bootstrap and Freqtrade Sharpe ratio are kept
+    under "legacy" for comparison only; they do not affect the verdict.
+    """
+    block_ci = block_bootstrap_mean_ci(
+        oos_daily, gates["bootstrap_samples"], gates["bootstrap_seed"], gates["bootstrap_mean_block_days"]
     )
-    results = [
+    common = [
         _gate("oos_min_trades", oos_m.get("total_trades"), ">=", gates["oos_min_trades"]),
         _gate("oos_profit_total", oos_m.get("profit_total"), ">", gates["oos_min_profit_total"]),
         _gate("oos_profit_factor", oos_m.get("profit_factor"), ">=", gates["oos_min_profit_factor"]),
@@ -349,18 +460,45 @@ def evaluate_gates(
             ">",
             gates["oos_stress_min_profit_total"],
         ),
+    ]
+    results = common + [
         _gate(
-            "oos_bootstrap_mean_trade_ci_lower",
-            ci[0] if ci else None,
+            "oos_bootstrap_daily_mean_ci_lower",
+            block_ci[0] if block_ci else None,
             ">",
             gates["oos_bootstrap_mean_ci_lower"],
         ),
-        _gate("oos_to_is_sharpe_ratio", sharpe_ratio, ">=", gates["oos_to_is_sharpe_min_ratio"]),
+        _gate(
+            "oos_to_is_daily_sharpe_ratio",
+            _ratio(oos_m.get("sharpe_daily"), is_m.get("sharpe_daily")),
+            ">=",
+            gates["oos_to_is_sharpe_min_ratio"],
+        ),
+    ]
+    trade_ci = bootstrap_mean_ci(oos_profits, gates["bootstrap_samples"], gates["bootstrap_seed"])
+    legacy_gates = [
+        _gate(
+            "oos_bootstrap_mean_trade_ci_lower",
+            trade_ci[0] if trade_ci else None,
+            ">",
+            gates["oos_bootstrap_mean_ci_lower"],
+        ),
+        _gate(
+            "oos_to_is_sharpe_ratio",
+            _ratio(oos_m.get("sharpe"), is_m.get("sharpe")),
+            ">=",
+            gates["oos_to_is_sharpe_min_ratio"],
+        ),
     ]
     return {
         "verdict": "PASS" if all(g["passed"] for g in results) else "FAIL",
         "gates": results,
-        "bootstrap_mean_trade_ci95": ci,
+        "bootstrap_daily_mean_ci95": block_ci,
+        "legacy": {
+            "verdict": "PASS" if all(g["passed"] for g in common + legacy_gates) else "FAIL",
+            "gates": legacy_gates,
+            "bootstrap_mean_trade_ci95": trade_ci,
+        },
         "failure_reasons": [
             f"{g['gate']}: {g['value']!r} not {g['op']} {g['threshold']}" for g in results if not g["passed"]
         ],
@@ -396,14 +534,16 @@ def render_summary(rec: Dict[str, Any]) -> str:
         "",
         "## Stages",
         "",
-        "| Stage | Timerange | Actual period | Trades | Profit | PF | Max DD | Sharpe | Market |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| Stage | Timerange | Actual period | Trades | Profit | PF | Max DD | Sharpe (daily) "
+        "| Sharpe (Freqtrade) | Market |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for stage, m in rec["stages"].items():
         lines.append(
             f"| {stage} | {m.get('timerange')} | {m.get('backtest_start')} → {m.get('backtest_end')} "
             f"| {m.get('total_trades')} | {_pct(m.get('profit_total'))} | {_num(m.get('profit_factor'))} "
-            f"| {_pct(m.get('max_drawdown_account'))} | {_num(m.get('sharpe'))} "
+            f"| {_pct(m.get('max_drawdown_account'))} | {_num(m.get('sharpe_daily'))} "
+            f"| {_num(m.get('sharpe'))} "
             f"| {_pct(m.get('market_change'))} |"
         )
     if rec.get("validation"):
@@ -413,6 +553,12 @@ def render_summary(rec: Dict[str, Any]) -> str:
             lines.append(
                 f"| {g['gate']} | {val} | {g['op']} {g['threshold']} | {'PASS' if g['passed'] else 'FAIL'} |"
             )
+        legacy = rec["validation"].get("legacy")
+        if legacy:
+            lines += ["", f"Legacy gates (comparison only, not in the verdict): {legacy['verdict']}", ""]
+            lines += [
+                f"- {g['gate']}: {_num(g['value'])} {g['op']} {g['threshold']}" for g in legacy["gates"]
+            ]
     if rec.get("params"):
         lines += ["", "## Parameters", "", "```json", json.dumps(rec["params"], indent=2), "```"]
     if rec["failure_reasons"]:
@@ -580,6 +726,7 @@ def cmd_pipeline(settings: Settings, args: argparse.Namespace) -> int:
         s = args.strategy
         params_file: Optional[Path] = None
         stages: Dict[str, Any] = {}
+        trades: List[Dict[str, Any]] = []
 
         def stage(name: str, timerange: str, fee: float) -> Dict[str, Any]:
             set_params(settings, s, params_file)
@@ -589,6 +736,8 @@ def cmd_pipeline(settings: Settings, args: argparse.Namespace) -> int:
             m.update({"timerange": timerange, "fee": fee})
             stages[name] = m
             rec["stages"] = stages
+            trades.extend(trade_rows(name, stats))
+            write_trades_csv(run_dir / "trades.csv", trades)
             return stats
 
         if not args.no_hyperopt:
@@ -629,11 +778,17 @@ def cmd_pipeline(settings: Settings, args: argparse.Namespace) -> int:
         set_params(settings, s, None)
 
         validation = evaluate_gates(
-            gates, stages[is_name], stages["oos"], stages["oos_stress"], trade_profits(oos_stats)
+            gates,
+            stages[is_name],
+            stages["oos"],
+            stages["oos_stress"],
+            trade_profits(oos_stats),
+            stage_daily_returns(oos_stats),
         )
         rec["validation"] = {
             "gates": validation["gates"],
-            "bootstrap_mean_trade_ci95": validation["bootstrap_mean_trade_ci95"],
+            "bootstrap_daily_mean_ci95": validation["bootstrap_daily_mean_ci95"],
+            "legacy": validation["legacy"],
             "gates_config": gates,
         }
         rec["verdict"] = validation["verdict"]
@@ -706,6 +861,197 @@ def cmd_import_run(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+RESCORE_BLOCK_SENSITIVITY = [1, 5, 20]
+RESCORE_SENSITIVITY_SAMPLES = 2000
+
+
+def _stage_trades(settings: Settings, rec: Dict[str, Any], stage: str, run_dir: Path) -> tuple:
+    """(trades, metrics-with-starting_balance, source) for one stage of a recorded run.
+
+    Prefers the original Freqtrade result zip (sha256 must match the record);
+    falls back to the trades.csv archived next to run.json.
+    """
+    m = dict(rec["stages"][stage])
+    zip_path = settings.path(settings.userdir) / "backtest_results" / rec["run_id"] / stage / m["result_file"]
+    if zip_path.is_file():
+        digest = sha256_file(zip_path)
+        if digest != m.get("result_sha256"):
+            raise ValueError(f"{zip_path.name}: sha256 {digest[:12]} does not match the run record")
+        stats = load_backtest_stats(zip_path, rec["strategy"]["name"])
+        m["starting_balance"] = stats["starting_balance"]
+        return stats.get("trades", []), m, "result zip (sha256 verified)"
+    csv_path = run_dir / "trades.csv"
+    if csv_path.is_file() and m.get("starting_balance") is not None:
+        return read_trades_csv(csv_path, stage), m, "trades.csv"
+    raise FileNotFoundError(f"no trades for stage {stage}: {zip_path} missing and no trades.csv")
+
+
+def rescore_run(settings: Settings, run_dir: Path, gates: Dict[str, Any]) -> Dict[str, Any]:
+    rec = load_json(run_dir / "run.json")
+    old_val = rec["validation"]
+    out: Dict[str, Any] = {
+        "run_id": rec["run_id"],
+        "strategy": rec["strategy"]["name"],
+        "rescored_at_utc": utc_now().isoformat(timespec="seconds"),
+        "git_commit": git_info()["commit"],
+        "original": {
+            "verdict": rec["verdict"],
+            "failure_reasons": rec["failure_reasons"],
+            "bootstrap_mean_trade_ci95": old_val.get("bootstrap_mean_trade_ci95"),
+        },
+        "gates_config": gates,
+    }
+    try:
+        is_name = "is_optimized" if "is_optimized" in rec["stages"] else "is"
+        stage_m, sources, rows = {}, {}, []
+        for stage in (is_name, "oos", "oos_stress"):
+            trades, m, sources[stage] = _stage_trades(settings, rec, stage, run_dir)
+            rows += trade_rows(stage, {"trades": trades})
+            daily = daily_returns(trades, m["backtest_start"], m["backtest_end"], m["starting_balance"])
+            m["sharpe_daily"] = daily_sharpe(daily)
+            stage_m[stage] = (m, trades, daily)
+        is_m, oos_m, stress_m = (stage_m[k][0] for k in (is_name, "oos", "oos_stress"))
+        oos_trades, oos_daily = stage_m["oos"][1], stage_m["oos"][2]
+        v = evaluate_gates(
+            gates, is_m, oos_m, stress_m, [float(t["profit_ratio"]) for t in oos_trades], oos_daily
+        )
+        if not (run_dir / "trades.csv").is_file():
+            write_trades_csv(run_dir / "trades.csv", rows)
+        sensitivity = {}
+        for block in RESCORE_BLOCK_SENSITIVITY:
+            seed = gates["bootstrap_seed"]
+            ci = block_bootstrap_mean_ci(oos_daily, RESCORE_SENSITIVITY_SAMPLES, seed, block)
+            sensitivity[str(block)] = ci[0] if ci else None
+        out.update(
+            {
+                "status": "OK",
+                "sources": sources,
+                "verdict": v["verdict"],
+                "failure_reasons": v["failure_reasons"],
+                "gates": v["gates"],
+                "bootstrap_daily_mean_ci95": v["bootstrap_daily_mean_ci95"],
+                "legacy": v["legacy"],
+                # Sanity check that the same trades were scored: runs recorded before the
+                # daily gates must reproduce their verdict under the legacy gates.
+                "reproduces_original_verdict": (v["legacy"] if "legacy" not in old_val else v)["verdict"]
+                == rec["verdict"],
+                "sharpe": {
+                    "is_freqtrade": is_m.get("sharpe"),
+                    "oos_freqtrade": oos_m.get("sharpe"),
+                    "is_daily": is_m["sharpe_daily"],
+                    "oos_daily": oos_m["sharpe_daily"],
+                },
+                "oos_days": len(oos_daily),
+                "block_ci_lower_sensitivity": {
+                    "samples": RESCORE_SENSITIVITY_SAMPLES,
+                    "by_mean_block_days": sensitivity,
+                },
+            }
+        )
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile) as e:
+        out.update({"status": "NOT VERIFIED", "verdict": "NOT VERIFIED", "error": f"{type(e).__name__}: {e}"})
+    write_json(run_dir / "rescore.json", out)
+    return out
+
+
+def _rank(rows: List[Dict[str, Any]], key: str) -> Dict[str, int]:
+    scored = sorted((r for r in rows if r.get(key) is not None), key=lambda r: -r[key])
+    return {r["run_id"]: i + 1 for i, r in enumerate(scored)}
+
+
+def _bp(v: Any) -> str:
+    return f"{v * 1e4:+.2f} bp" if isinstance(v, (int, float)) else "n/a"
+
+
+def render_rescore(research_dir: Path) -> Path:
+    rows = []
+    for path in sorted((research_dir / "runs").glob("*/rescore.json")):
+        r = load_json(path)
+        sh = r.get("sharpe", {})
+        is_ft, oos_ft = sh.get("is_freqtrade"), sh.get("oos_freqtrade")
+        is_d, oos_d = sh.get("is_daily"), sh.get("oos_daily")
+        rows.append(
+            {
+                **r,
+                "old_lower": (r["original"].get("bootstrap_mean_trade_ci95") or [None])[0],
+                "new_lower": (r.get("bootstrap_daily_mean_ci95") or [None])[0],
+                "old_sharpe": oos_ft,
+                "new_sharpe": oos_d,
+                "old_ratio": _ratio(oos_ft, is_ft),
+                "new_ratio": _ratio(oos_d, is_d),
+            }
+        )
+    old_rank, new_rank = _rank(rows, "old_sharpe"), _rank(rows, "new_sharpe")
+    lines = [
+        "# Re-scoring with the daily-equity-curve gates",
+        "",
+        "Generated by `python3 scripts/research.py rescore` / `import-rescore` — do not edit by hand.",
+        "Old = per-trade iid bootstrap of `profit_ratio` and Freqtrade's `sharpe`. "
+        "New = stationary block bootstrap of daily returns of the realized equity curve and "
+        "annualized daily Sharpe (see research/MEMORY.md, 2026-10-20). Other gates are unchanged. "
+        "Rank = by OOS Sharpe (old / new definition).",
+        "",
+        "| Run | Strategy | Old verdict | New verdict | Old CI lower (per trade) "
+        "| New CI lower (per day) | Old OOS Sharpe | New OOS Sharpe | Old OOS/IS | New OOS/IS "
+        "| Rank old → new | Old verdict reproduced | New failure reasons |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for r in rows:
+        rid = r["run_id"]
+        reasons = "; ".join(g.split(":")[0] for g in r.get("failure_reasons", [])) or r.get("error", "")
+        lines.append(
+            f"| {rid} | {r['strategy']} | {r['original']['verdict']} | **{r['verdict']}** "
+            f"| {_pct(r['old_lower'])} | {_bp(r['new_lower'])} | {_num(r['old_sharpe'])} "
+            f"| {_num(r['new_sharpe'])} | {_num(r['old_ratio'])} | {_num(r['new_ratio'])} "
+            f"| {old_rank.get(rid, 'n/a')} → {new_rank.get(rid, 'n/a')} "
+            f"| {'yes' if r.get('reproduces_original_verdict') else 'NO'} | {reasons} |"
+        )
+    out = research_dir / "RESCORE.md"
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return out
+
+
+def cmd_rescore(settings: Settings, args: argparse.Namespace) -> int:
+    """Re-score recorded pipeline runs with the current gates (no new backtests)."""
+    gates = load_json(settings.gates_file)
+    run_dirs = sorted(p.parent for p in (settings.research_dir / "runs").glob("*/run.json"))
+    if args.run_ids:
+        run_dirs = [d for d in run_dirs if d.name in set(args.run_ids)]
+    worst = 0
+    for run_dir in run_dirs:
+        if not (load_json(run_dir / "run.json").get("validation") or {}).get("gates"):
+            continue  # single backtests and NOT VERIFIED runs have nothing to re-score
+        r = rescore_run(settings, run_dir, gates)
+        print(f"{r['run_id']}: {r['original']['verdict']} -> {r['verdict']} {r.get('error', '')}".rstrip())
+        worst = max(worst, VERDICT_EXIT[r["verdict"]])
+    print(render_rescore(settings.research_dir))
+    return 2 if worst == 2 else 0
+
+
+RESCORE_FILES = ("rescore.json", "trades.csv")
+
+
+def cmd_import_rescore(settings: Settings, args: argparse.Namespace) -> int:
+    """Copy rescore.json / trades.csv produced on EC2 into runs already in the repo."""
+    src = Path(args.rescore_dir).resolve()
+    imported = 0
+    for run_src in sorted(p for p in (src / "runs").iterdir() if p.is_dir()):
+        dest = settings.research_dir / "runs" / run_src.name
+        if not (dest / "run.json").is_file():
+            print(f"skip {run_src.name}: not a run recorded in this repo")
+            continue
+        rescore = load_json(run_src / "rescore.json")
+        if rescore.get("run_id") != run_src.name:
+            raise ValueError(f"{run_src}/rescore.json belongs to {rescore.get('run_id')!r}")
+        for name in RESCORE_FILES:
+            if (run_src / name).is_file():
+                shutil.copyfile(run_src / name, dest / name)
+        imported += 1
+    print(f"imported {imported} re-scored runs")
+    print(render_rescore(settings.research_dir))
+    return 0
+
+
 def cmd_index(settings: Settings, args: argparse.Namespace) -> int:
     print(rebuild_index(settings))
     return 0
@@ -743,6 +1089,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("import-run", help="import a run directory produced on EC2")
     p.add_argument("run_dir")
     p.set_defaults(func=cmd_import_run)
+
+    p = sub.add_parser("rescore", help="re-score recorded runs with the current gates (no backtests)")
+    p.add_argument("run_ids", nargs="*", help="default: every pipeline run")
+    p.set_defaults(func=cmd_rescore)
+
+    p = sub.add_parser("import-rescore", help="import rescore results produced on EC2")
+    p.add_argument("rescore_dir")
+    p.set_defaults(func=cmd_import_rescore)
 
     p = sub.add_parser("index", help="rebuild research/RUNS.md")
     p.set_defaults(func=cmd_index)

@@ -86,6 +86,12 @@ Last updated: 2026-10-19
 - 2026-10-20：**人類在 thread 決策卡選擇維持 bootstrap gate 不變**（提案見 `research/proposals/2026-10-20-bootstrap-gate.md`）。理由：每筆 bootstrap、Freqtrade p_value、日 Sharpe 推估 t 值三者一致，11 個 run 都不顯著；per-trade bootstrap 把 6 個相關交易對的交易當獨立樣本，反而偏寬。2 年 OOS 要過關約需 Sharpe 1.4，目前最好 0.62。下一步要找能大幅提高風險調整後報酬的想法（例如波動率目標部位縮放），不要再試同類 long-only 趨勢規則。
 - 2026-10-20：**人類在 thread 決策卡選擇「波動率縮放」**。以 DonchianBreakoutV1 為基礎（OOS 交易數最多、統計檢定力最高）做 DonchianBreakoutV2（H9），預設參數、不跑 hyperopt。注意：每筆 `profit_ratio` 與部位大小無關，所以單純縮放部位**不會改變** per-trade bootstrap gate；只有「高波動不進場」這個過濾會改變交易集合。縮放影響的是報酬、回撤、Sharpe。H9 是看過 Donchian OOS 後才設計的，PASS 也須 holdout 確認。第一次使用 `custom_stake_amount`（以總權益 ÷ max_open_trades 為一槽，避免空出的現金放大後續部位），測試見 `tests/test_vol_target.py`。
 - 2026-10-20：H9 結果：波動率縮放把回撤減半、Sharpe 提高約 30%，但 per-trade bootstrap 不變，仍 FAIL。保留波動率縮放作為之後策略的部位管理元件；不依 OOS 調整波動目標或過濾門檻。要過 gate 必須改變「進哪些單、何時出場」，部位管理幫不上。
+- 2026-10-20：**人類在專案聊天選擇「先修量尺再做策略」**，量尺改為以每日權益曲線為準（`scripts/research.py`、`validation_gates.json` 新增 `bootstrap_mean_block_days: 10`；門檻數值都沒變）。
+  - 顯著性 gate 改為 `oos_bootstrap_daily_mean_ci_lower`：OOS 每日報酬（已實現權益曲線，P&L 記在平倉日，空手日算 0%）做 stationary block bootstrap（平均區塊 10 天，10000 次，seed 42），平均日報酬 95% CI 下界 > 0。理由：6 對同時持倉、同日進出，舊版把每筆交易當獨立樣本，CI 偏窄；按日彙總後同日相關的交易合成一個樣本，區塊保留跨日的相關。
+  - 退化 gate 改為 `oos_to_is_daily_sharpe_ratio`：年化日 Sharpe（日報酬平均 ÷ 標準差 × √365）。理由：已讀 freqtrade 2026.9 `calculate_sharpe` 原始碼，它用「總報酬 ÷ 天數」除以「**每筆交易**報酬的標準差」，單位不一致，低頻策略的 Sharpe 被低估。所以 `research/proposals/2026-10-20-bootstrap-gate.md` 第 2 節「假設 Freqtrade Sharpe 以日報酬年化」的推估 t 值不成立。
+  - 舊的每筆 bootstrap 與 Freqtrade Sharpe 比保留在 `validation.legacy`，只做對照，不影響 verdict。`run.json` 不改寫；既有 run 用 `research.py rescore` 重新打分，結果寫在各 run 的 `rescore.json` 與 `research/RESCORE.md`。
+  - 新 run 會在 run 目錄存 `trades.csv`（逐筆交易），以後換量尺不必回 EC2。既有 12 個 OOS run 的逐筆交易只在 EC2 的 `user_data/backtest_results/<run_id>/`，所以重新打分要在 EC2 跑 workflow `action=rescore`。
+  - 已知限制：沒有逐日盯市（持倉中的浮動盈虧沒算進去），持有數週的策略日波動會被低估、Sharpe 偏高；平均區塊 10 天是選定值，`rescore.json` 另列 1 / 5 / 20 天的下界做敏感度。
 
 ## 6. Holdout 使用紀錄
 
@@ -96,3 +102,4 @@ _尚未使用。_
 - 每次 hyperopt 都是一次多重檢定；同一想法反覆換 seed/epochs 直到 PASS 屬於 p-hacking，必須全部記錄。
 - 1h 兩個標的、OOS 兩年：低頻策略可能交易數 < 30，此時 FAIL 原因是「樣本不足」而非「無效」，需在分析中區分。
 - 合成資料 smoke test 會出現極高報酬（資料有漂移），不代表任何事。
+- 2026-10-20 起 run 的 gate 與之前的 run 不同（每日權益曲線 vs 每筆交易）；比較新舊 run 時看 `research/RESCORE.md`，不要直接比 `run.json` 的 gate 值。

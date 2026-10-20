@@ -1,6 +1,7 @@
 # 提案：`oos_bootstrap_mean_trade_ci_lower` gate 是否太嚴？
 
 - 狀態：**人類於 2026-10-20 選 A（維持現狀）**。`validation_gates.json` 不變。
+- 後續（2026-10-20）：人類改選「先修量尺」，實際做了選項 B（日報酬 block bootstrap、日 Sharpe），見 MEMORY.md 第 5 節。另外，第 2 節假設 Freqtrade Sharpe 以日報酬年化是錯的（它用每筆交易報酬的標準差），表中的推估 t 值不可引用。
 - 起因：到目前為止 11 次 OOS run（9 個策略）全部 FAIL。其中 TsMomentum、TurtleRegime、CsMomentum、Donchian 等 4 個策略 7 次 run 只差這一關。
 - 問題：這是 gate 量錯了東西（對低勝率、肥右尾的趨勢策略不公平），還是策略真的沒有可證明的優勢？
 

@@ -25,7 +25,7 @@ RUN_USER=ec2-user
 BUCKET=$(cat "$BASE/etc/artifacts-bucket" 2>/dev/null || true)
 
 # Defense in depth: re-validate everything the SSM document already restricted.
-[[ $ACTION =~ ^(status|sync|download|pipeline)$ ]] || { echo "bad action"; exit 64; }
+[[ $ACTION =~ ^(status|sync|download|pipeline|rescore)$ ]] || { echo "bad action"; exit 64; }
 [[ $SHA =~ ^[0-9a-f]{40}$ ]] || { echo "bad sha"; exit 64; }
 [[ $STRATEGY =~ ^[A-Z][A-Za-z0-9]{2,63}$ ]] || { echo "bad strategy"; exit 64; }
 [[ $EPOCHS =~ ^[1-9][0-9]{0,3}$ ]] || { echo "bad epochs"; exit 64; }
@@ -84,5 +84,31 @@ case $ACTION in
     fi
     # research.py: 0 PASS, 1 FAIL (both are valid research outcomes), 2 NOT VERIFIED
     [[ $rc -le 1 ]] || exit "$rc"
+    ;;
+  rescore)
+    # Re-score recorded runs from the backtest result zips kept on this host
+    # (no new backtests), then ship only rescore.json / trades.csv per run.
+    set +e
+    as_user python3 scripts/research.py rescore 2>&1 | tail -n 60
+    rc=${PIPESTATUS[0]}
+    set -e
+    rescore_id=rescore-$(date -u +%Y%m%d-%H%M%S)
+    if [[ -n $BUCKET ]]; then
+      stage=$(mktemp -d)
+      mkdir -p "$stage/$rescore_id/runs"
+      for f in "$RESULTS"/runs/*/rescore.json; do
+        [[ -f $f ]] || continue
+        d=$(dirname "$f")
+        mkdir -p "$stage/$rescore_id/runs/$(basename "$d")"
+        cp "$f" "$stage/$rescore_id/runs/$(basename "$d")/"
+        [[ -f $d/trades.csv ]] && cp "$d/trades.csv" "$stage/$rescore_id/runs/$(basename "$d")/"
+      done
+      tar -C "$stage" -czf "/tmp/$rescore_id.tar.gz" "$rescore_id"
+      aws s3 cp --only-show-errors "/tmp/$rescore_id.tar.gz" "s3://$BUCKET/runs/$rescore_id.tar.gz"
+      rm -rf "$stage" "/tmp/$rescore_id.tar.gz"
+      echo "uploaded s3://$BUCKET/runs/$rescore_id.tar.gz"
+      echo "CQL_RESCORE_ID=$rescore_id"
+    fi
+    [[ $rc -le 2 ]] || exit "$rc"  # 2 = some runs NOT VERIFIED (recorded per run)
     ;;
 esac
