@@ -13,6 +13,7 @@ Last updated: 2026-10-20
 - BollingerMeanReversionV1（1h 均值回歸）在真實資料 IS、OOS 都虧損，否定。DonchianBreakoutV1（1h 突破）OOS +37.5%，同樣只差 bootstrap gate。
 - 至今 9 個策略全部 FAIL，沒有一個 OOS 跑贏 6 對買入持有（+151.7%）。所有「只差 bootstrap」的策略都是同一形狀：勝率約 1/3、靠少數大單。人類已決定維持 gate 不變（見第 5 節 2026-10-20）。
 - 2026-10-20 以每日權益曲線量尺重新打分 12 個 OOS run（`research/RESCORE.md`）：仍全部 FAIL，舊判定全部重現。排名大幅變動：4h 低頻策略升到前段（TsMomentumV2、TurtleRegimeV1），1h Donchian 掉到中段。最接近過關的是 `20261019-134013_TurtleRegimeV1`：只差日均報酬 CI 下界（−2.25 bp/天），日 Sharpe 1.05。
+- 2026-10-20 第 2 輪（H10–H12，4h 加波動率縮放、BTC 過濾）三個全部 FAIL，只差日均報酬 CI 下界。最接近的是 `20261020-063657_TurtleRegimeV3`（−1.02 bp/天）；日 Sharpe 最高的是 `20261020-063915_TsMomentumV3`（1.22）。瓶頸是有效樣本數：OOS 只有約 50–90 天有損益入帳，前 5 筆交易佔總獲利 100% 以上。
 - Paper Trading：尚未指定策略（`paper/PAPER_LOCK.json` 為空）。
 
 ## 2. 固定研究設定
@@ -49,6 +50,10 @@ Last updated: 2026-10-20
 - DonchianBreakoutV2（V1 加波動率縮放，1h，6 對）OOS +45.7%（579 筆，PF 1.34，max DD 9.7%，Sharpe 0.80），壓力手續費下 +23.9%；bootstrap 下界 −0.18%，FAIL。和 V1 比：回撤 21.4% → 9.7%，Sharpe 0.62 → 0.80，per-trade CI 幾乎不變（如預期，部位大小不影響每筆報酬率）。IS max DD 64% → 30%。`20261020-020907_DonchianBreakoutV2`
 - 每日權益曲線量尺重新打分（`rescore-20261020-055846`，EC2，commit 728d0a7，12 個 run 都由 result zip 驗 sha256 後重算）：12 個全部 FAIL，`reproduces_original_verdict` 全為 yes。新的顯著性 gate（日均報酬 block bootstrap CI 下界）12 個全部 < 0，區塊 1 / 5 / 20 天敏感度也全部 < 0。最接近的：TsMomentumV2 預設 2 對 −1.89 bp/天（但交易數 29 < 30）、TurtleRegimeV1 6 對 −2.25 bp/天（只差這一項，CI [−2.25, +29.0] bp/天）、DonchianBreakoutV2 −3.12 bp/天、TsMomentumV2 hyperopt −3.35 bp/天。新日 Sharpe 前段：TsMomentumV2 1.19 / 1.12、TurtleRegimeV1 1.05、TsMomentumV2 6 對 1.04、CsMomentumV1 0.99、DonchianBreakoutV2 0.92。新 OOS/IS 日 Sharpe 比除 EmaTrendV1（0.20）與 Bollinger（n/a）外都 ≥ 0.6。`research/RESCORE.md`
 - 換量尺後排名變動主要是時間框架效應：Freqtrade Sharpe 低估低頻策略，日 Sharpe 下 4h 策略整體上升（TsMomentumV2 7 → 1、TurtleRegimeV1 6 → 3），1h Donchian 下降（V2 1 → 7、V1 2 → 9）。但平倉日記帳、沒有逐日盯市會讓持倉數週的 4h 策略日 Sharpe 偏高，所以 4h 與 1h 的新排名差距有一部分是量尺偏差（推論，未量化）。`research/RESCORE.md`
+- TurtleRegimeV2（V1 + 50% 波動目標縮放）OOS 71 筆，+110.6%，PF 2.59，max DD 20.3%，日 Sharpe 1.10，日均 CI 下界 −1.33 bp/天，FAIL。V1 為 −2.25 bp、1.05。部位中位數 BTC 189、alt 155–190 USDT，縮放在 2023–25 很少生效（推論）。`20261020-063532_TurtleRegimeV2`
+- TurtleRegimeV3（V2 + BTC 收盤 > 50 天 SMA 才進場）OOS 67 筆，+113.2%，PF 2.76，max DD 21.4%，日 Sharpe 1.12，CI 下界 −1.02 bp/天，FAIL（舊每筆 gate 會 PASS，+0.1%）。和 V2 差距在雜訊內；BTC 過濾沒有降回撤。`20261020-063657_TurtleRegimeV3`
+- TsMomentumV3（TsMomentumV2 + 同樣縮放）OOS 111 筆，+106.7%，PF 2.04，max DD 16.2%，日 Sharpe 1.22（至今最高），CI 下界 −2.43 bp/天，FAIL。和 6 對 V2 比：Sharpe 1.04 → 1.22、DD 24.9% → 16.2%、獲利 +81.6% → +106.7%。`20261020-063915_TsMomentumV3`
+- 三個 run 的共同點：731 個 OOS 日只有 46–88 天有已實現損益，前 5 筆交易佔總獲利 107–112%。區塊 1 / 5 / 10 / 20 天的 CI 下界：TurtleV2 −0.44 / −0.78 / −1.33 / −2.03 bp，TurtleV3 −0.21 / −0.68 / −1.02 / −1.98，TsMomV3 −0.00 / −1.74 / −2.43 / −3.68。顯著性受限於約 50–90 個獨立事件，不是規則細節。`20261020-063532_TurtleRegimeV2`、`20261020-063657_TurtleRegimeV3`、`20261020-063915_TsMomentumV3`
 - 改用 4h 後，三個策略的手續費都不再是主因：壓力費用只讓 OOS 報酬少 4 到 16 個百分點，EmaTrendV1 是 24 個百分點。`20261019-122649_TurtleRegimeV1`、`20261019-123036_TsMomentumV1`
 
 ## 4. 假說佇列
@@ -64,9 +69,9 @@ Last updated: 2026-10-20
 | H7 | TsMomentum 加進出場遲滯（30 天報酬 > +3% 才進場、< −3% 才出場），減少 0 附近反覆進出，使 OOS 平均單筆 bootstrap CI 下界 > 0（0.2%/邊成本） | TsMomentumV2 | **否定**：2 對預設差 1 筆、hyperopt 差 bootstrap；6 對 111 筆仍差 bootstrap（`20261019-132931_TsMomentumV2`）。系列停止 |
 | H8 | 6 個交易對之間的相對強弱輪動（4h）：BTC 在約 50 天 SMA 之上時，只持有 30 天報酬排名前 2 的幣，排名掉出前 4 或動能轉負就出場；報酬來源是幣之間的強弱差而非大盤方向，OOS 平均單筆 bootstrap CI 下界 > 0（0.2%/邊成本） | CsMomentumV1 | **FAIL**：193 筆，只差 bootstrap（`20261019-135640_CsMomentumV1`，下界 −0.24%）；不調參 |
 | H9 | DonchianBreakoutV1 的進出場不變，部位依 14 天實現波動縮放到 50% 年化波動目標（上限一個等權槽位），實現波動 > 100% 時不進場；提高 OOS 風險調整後報酬，且平均單筆 bootstrap CI 下界 > 0（0.2%/邊成本） | DonchianBreakoutV2 | **FAIL**：只差 bootstrap（`20261020-020907_DonchianBreakoutV2`，下界 −0.18%，與 V1 幾乎相同）；回撤減半、Sharpe 0.62 → 0.80 |
-| H10 | TurtleRegimeV1 的進出場不變，部位依 14 天實現波動（4h log 報酬）縮放到 50% 年化波動目標（上限一個等權槽位）；在每日權益曲線量尺下提高 OOS 日 Sharpe，使日均報酬 block bootstrap CI 下界 > 0（0.2%/邊成本） | TurtleRegimeV2 | 待測（預設參數，不跑 hyperopt） |
-| H11 | H10 再加 BTC 市場狀態過濾：BTC/USDT 收盤在約 50 天 SMA（4h 300 根）之上才新進場，出場不變；去掉逆大盤的 alt 突破，使日均報酬 CI 下界 > 0 | TurtleRegimeV3 | 待測（預設參數，不跑 hyperopt） |
-| H12 | TsMomentumV2 的進出場不變，加上與 H10 相同的波動率縮放；使日均報酬 CI 下界 > 0 | TsMomentumV3 | 待測（預設參數，不跑 hyperopt） |
+| H10 | TurtleRegimeV1 的進出場不變，部位依 14 天實現波動（4h log 報酬）縮放到 50% 年化波動目標（上限一個等權槽位）；在每日權益曲線量尺下提高 OOS 日 Sharpe，使日均報酬 block bootstrap CI 下界 > 0（0.2%/邊成本） | TurtleRegimeV2 | **FAIL**：只差日均 CI（`20261020-063532_TurtleRegimeV2`，−1.33 bp/天）；不調參 |
+| H11 | H10 再加 BTC 市場狀態過濾：BTC/USDT 收盤在約 50 天 SMA（4h 300 根）之上才新進場，出場不變；去掉逆大盤的 alt 突破，使日均報酬 CI 下界 > 0 | TurtleRegimeV3 | **FAIL**：只差日均 CI（`20261020-063657_TurtleRegimeV3`，−1.02 bp/天）；TurtleRegime 系列停止 |
+| H12 | TsMomentumV2 的進出場不變，加上與 H10 相同的波動率縮放；使日均報酬 CI 下界 > 0 | TsMomentumV3 | **FAIL**：只差日均 CI（`20261020-063915_TsMomentumV3`，−2.43 bp/天，日 Sharpe 1.22）；TsMomentum 系列停止 |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -106,6 +111,10 @@ Last updated: 2026-10-20
   - H12 測同一個縮放元件換到另一個訊號家族，區分「縮放有用」和「TurtleRegime 剛好有用」。
   - 多重檢定：TurtleRegime 系列 OOS 第 3、4 次，TsMomentum 系列第 5 次，同一段 OOS 全專案第 13 到 15 次。三個都是看過 OOS 後設計的，PASS 也須 holdout 確認。
   - 日 Sharpe 沒有逐日盯市，持倉越久越偏高；H10–H12 都是 4h 且和各自 V1/V2 的持倉時間相同，所以與自己的前一版比較不受影響，與 1h 策略比較仍有偏差。
+
+- 2026-10-20：H10–H12 全部 FAIL（見第 3 節）。停止 TurtleRegime 與 TsMomentum 系列，不依 OOS 調波動目標、視窗或過濾。同一段 OOS 已用 15 次，即使下一個變體剛好過關也不可信。
+  - 結論：在這 6 個高度相關的幣、2 年 OOS、平倉日記帳下，long-only 4h 趨勢的 OOS 只有約 50–90 個有損益的日子，前 5 筆交易就是全部獲利。改規則、加過濾、調部位都只能把 CI 下界從 −2 到 −4 bp 推到 −1 bp 附近，推不過 0。
+  - 建議下一步（交給人類決定）：先擴大幣池（例如 Binance 現貨流動性前 20–30 名、2020 年前上市），增加獨立的進出場事件，仍是現貨 long-only、不違反絕對規則；需改 `splits.json` 並注意倖存者偏差。期貨做空要改 CLAUDE.md 規則 1（`trading_mode: spot`），且要加資金費率模型，優先序較低。另一個選項是補逐日盯市後重新打分，讓持倉期間的波動進入日報酬，量尺更誠實，但不會增加獨立事件。
 
 ## 6. Holdout 使用紀錄
 
