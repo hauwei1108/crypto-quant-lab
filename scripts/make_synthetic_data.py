@@ -62,13 +62,16 @@ def make_ohlcv(start: str, periods: int, freq: str, base: float, seed: int) -> p
 
 
 FUNDING_RATE = 0.0001  # per 8h settlement, a typical positive (longs pay) rate
+FUNDING_SPREAD = 0.0001  # pair-to-pair and day-to-day variation so funding ranks are not all tied
 
 
 def write_futures_extras(handler, pair: str, start: str, days: int, base: float, seed: int) -> None:
     mark = make_ohlcv(start, days * 24, "1h", base, seed)
     handler.ohlcv_store(pair, "1h", mark, CandleType.MARK)
     dates = pd.date_range(start=start, periods=days * 3, freq="8h", tz="UTC")
-    funding = pd.DataFrame({"date": dates, "funding_rate": FUNDING_RATE})
+    rng = np.random.default_rng(seed + 1000)
+    rates = FUNDING_RATE + FUNDING_SPREAD * ((seed % 5) - 2) / 2 + rng.normal(0, FUNDING_SPREAD, len(dates))
+    funding = pd.DataFrame({"date": dates, "funding_rate": rates})
     handler.ohlcv_store(pair, "1h", funding, CandleType.FUNDING_RATE)
 
 

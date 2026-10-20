@@ -83,6 +83,7 @@ Last updated: 2026-10-20
 | H14 | TsMomentumV3 規則與參數不變（預設、不跑 hyperopt），幣池從 6 個擴大到 24 個（每對一槽）；獨立的進出場事件變多，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本） | TsMomentumV3 | **FAIL**：只差日均 CI（`20261020-074142_TsMomentumV3`，−1.94 bp/天，日 Sharpe 1.61，OOS +81.7% 首次贏過幣池買入持有 +50.7%） |
 | H15 | TurtleRegimeV2 規則與參數不變（預設、不跑 hyperopt），同 H14 的 24 個幣池；對照 H14，區分「幣池」與「訊號家族」的效果 | TurtleRegimeV2 | **FAIL**：只差日均 CI（`20261020-074339_TurtleRegimeV2`，−1.33 bp/天，和 6 對時相同；日 Sharpe 1.32） |
 | H16 | 20 個永續合約上的多空中性橫截面動能：每天 00:00 UTC 依 30 天報酬排名，做多前 4、做空後 4（排名掉出前 6 才出場），等額部位、1 倍；報酬來自幣之間的強弱差，不集中在少數大盤行情，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率） | CsMomentumLsV1 | **否定**：IS、OOS 都沒有優勢，空頭一側兩段都虧（`20261020-081355_CsMomentumLsV1`，OOS −5.1%，7 個 gate 中 6 個 FAIL） |
+| H17 | 20 個永續合約上的資金費率利差：每天 00:00 UTC 依過去 7 天已結算資金費率總和排名，做空付費最高 4 個、做多最低 4 個（掉出第 6 或跑到中位數另一邊出場），其餘結構同 H16；報酬來自槓桿多頭付的資金費，不是價格方向，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率）。事先登記：`research/proposals/2026-10-20-h17-funding-carry.md` | FundingCarryLsV1 | 待測（只跑一次） |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -162,10 +163,13 @@ Last updated: 2026-10-20
   - 至今最好的結果是 `20261020-074142_TsMomentumV3`（24 幣現貨 long-only，日 Sharpe 1.61，只差日均 CI 下界 −1.94 bp/天），但它是看過 OOS 多次後的第 18 次檢驗，不能當作優勢的證據；若要繼續，需要新的、沒看過的資料（例如 holdout 之後再累積的期間），且只測一個事先寫好的假說。
   - 重新開始前要由人類決定方向；可能的方向：（a）等新資料累積後用一個預先登記的假說做一次乾淨的樣本外檢驗；（b）換資料來源或市場（更多幣、更短週期）並重新切 IS / OOS；（c）補逐日盯市等量尺改善。
 
+- 2026-10-20：**人類在決策卡選擇「兩件並行」**，其中一件是換一種優勢方向、用事先登記的假說只在 EC2 測一次。選資金費率利差（H17，FundingCarryLsV1），理由與判準寫在 `research/proposals/2026-10-20-h17-funding-carry.md`，在看任何 H17 數字前合併。
+  - 資金費率由策略透過 DataProvider 讀（`candle_type="funding_rate"`，freqtrade 2026.9 的 1h 資金費率檔），只用 K 線開盤時刻（含）以前結算的費率；測試見 `tests/test_funding_carry.py`。合成資料的資金費率改為每對、每次結算不同（原本全部 0.01%，排名會全部打平）。
+  - 只跑一次 `--no-hyperopt`；同一段 OOS 第 20 次。事前估計單靠資金費約 +1 到 +5 bp/天，不足以過 gate（推論）；PASS 也須 holdout 確認。
 - 2026-10-20：**人類在決策卡選「兩件並行」**，其中一件是把 H14 放上模擬。做法：
   - 不放進 `paper/`：CLAUDE.md 規則 5 規定 `paper/` 與 `/opt/freqtrade` 只有人類能動，`paper/README.md` 的升級流程也要求 PASS run + holdout，H14 是 FAIL。改為新增 `forward/`（`FORWARD_LOCK.json`，`promotion_eligible: false`）與 compose project `cql-forward`，只在 `/opt/crypto-quant-lab` 內，用 SSM 固定動作 `forward-start/stop/status/report` 操作。
   - 預先登記（看到任何前向資料前寫下）：策略檔、預設參數、24 幣、1000 USDT / 24 槽全部不變；前向資料**不用來調參**。滿 60 天且 ≥ 30 筆已平倉後，評估 H14 的同一個問題：日均報酬是否 > 0（與研究 gate 同量尺），並用 `scripts/live_readiness.py` 檢查回撤與報酬是否落在回測區間。這次前向檢驗是 H14 唯一一次乾淨的樣本外檢驗；若結果不好就否定，不再換變體重試。
-  - 升級門檻寫進 `live/live_gates.json`（來自 `plans/live-trading-roadmap.md` 第 1 節）。「每筆平均報酬差 < 50%」改為回測視窗分布 p5–p95，理由見 `forward/README.md`；仍需人類在 PR 同意。
+  - 升級門檻寫進 `live/live_gates.json`（來自 `plans/live-trading-roadmap.md` 第 1 節）。「每筆平均報酬差 < 50%」改為回測視窗分布 p5–p95，理由見 `forward/README.md`；人類在 PR #51 的決策卡選「同意 merge」時同意（2026-10-20）。
   - dry-run 成交是模擬的：前向測試能檢驗訊號是否延續，不能檢驗滑價。
 
 ## 6. Holdout 使用紀錄
