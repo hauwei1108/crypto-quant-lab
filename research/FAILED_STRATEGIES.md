@@ -180,3 +180,13 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - As predicted, the per-trade bootstrap barely moved (CI lower −0.19% → −0.18%) because `profit_ratio` does not depend on stake; with the high-vol entry filter OOS has 87 fewer trades (579 vs 666), which did not shift the per-trade mean enough.
   - Sizing did what it is for: vs `20261019-141343_DonchianBreakoutV1`, OOS max DD 21.4% → 9.7%, Sharpe 0.62 → 0.80, profit +37.5% → +45.7%, PF 1.18 → 1.34 (PF uses absolute profit, so it is size-weighted), stress-fee profit +10.7% → +23.9%. IS improved too: max DD 64% → 30%, Sharpe 0.40 → 0.79. Still far below 6-pair buy-and-hold (+151.7%) and below the ~1.4 Sharpe a 2-year OOS needs.
   - **Decision: keep volatility sizing as a building block** (it roughly halves drawdown); do not tune the target or the filter on OOS. The per-trade gate can only move through which trades are taken, so the next step needs a different entry/exit edge, not sizing.
+
+## 20261020-063532_TurtleRegimeV2 — TurtleRegimeV2 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H10: TurtleRegimeV1 + 50% vol-target sizing (4h) lifts OOS daily Sharpe so the daily-mean block bootstrap CI lower bound is above 0 at 0.2%/side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261020-063532_TurtleRegimeV2/summary.md](runs/20261020-063532_TurtleRegimeV2/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -0.0001332113397878292 not > 0.0
+- Analysis (why it failed, what to try or never retry): _pending_
