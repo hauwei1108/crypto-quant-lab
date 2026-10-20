@@ -182,6 +182,7 @@ Last updated: 2026-10-20
   - 事前試算：holdout 只有 457 天，就算表現和 OOS 一樣（+8.7 bp/天），10 天區塊 CI 下界也約 −4 到 −6 bp/天，主要判準幾乎一定 FAIL；這次真正能回答的是「方向和量級是否和 OOS 一致」。
   - 新增 `research.py holdout <run_id> --confirm-holdout`（比對 sha256、交易對、成本；任何 holdout 結果存在後拒絕再跑）與 SSM 動作 `holdout`（參數 `sourceRun`）。
   - 代價：用完之後，所有策略都沒有乾淨的 holdout；之後要升級 Paper 的策略需要人類另定新的檢驗資料。
+  - **後續（同日）：人類在決策卡選「保留不跑」**，理由是原卡片沒說明跑完 holdout 就用掉，而且規則 9 規定 holdout 只用於 Paper 升級候選，H14 不是候選。H14 **沒有**跑 holdout，holdout 仍未使用（第 6 節）。登記文件標為「已登記、未執行」；`research.py holdout` 與 SSM 動作保留給之後的候選（CloudFormation stack 尚未更新到含 `holdout` 動作的版本，用之前要先更新）。
 
 ## 6. Holdout 使用紀錄
 
