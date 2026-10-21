@@ -335,3 +335,14 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - M2 fails: OOS top 10 trades are 158% of total profit (IS 186%). M3 fails: 180 OOS days with realized P&L (H14 had 208).
   - The OOS edge over IS is consistent with the already-known 2023–25 BTC/large-cap outperformance that the pre-registration flagged as contamination.
   - **Decision: dead end** (pre-registered: PASS-without-mechanism would not count either; no V2 on the same OOS). The low-volatility short leg is the part that would make this market-neutral, and it does not work on this pool.
+
+## 20261021-124752_BtcLeadLagV1 — BtcLeadLagV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H21 pre-registered, run once: spot 1h, buy alts lagging a BTC hour of +1.5% or more, exit on catch-up or 6h; OOS daily-mean CI lower above 0 at 0.2% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-124752_BtcLeadLagV1/summary.md](runs/20261021-124752_BtcLeadLagV1/summary.md)
+- Failed gates:
+  - oos_stress_fee_profit_total: -0.04155697300999999 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.00010420540276164334 not > 0.0
+- Analysis (why it failed, what to try or never retry): _pending_
