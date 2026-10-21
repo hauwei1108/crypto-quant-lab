@@ -53,6 +53,10 @@ HOST_ROLE_FILE = REPO_ROOT.parent / "etc" / "role"
 # Container caps on the dedicated research box (16 GiB, nothing else running).
 # A 24-pair 1h hyperopt over the 3.5-year IS was OOM-killed at the 1.5 GiB default.
 RESEARCH_BOX_LIMITS = {"CQL_RESEARCH_MEM": "8g", "CQL_RESEARCH_CPUS": "2.0"}
+# FreqAI strategies (CLAUDE.md rule 3 exception): official FreqAI image of the same
+# release, research box only, with the FreqAI settings merged as a second --config.
+FREQAI_IMAGE_TAG = "2026.9_freqai"
+FREQAI_CONFIG = "user_data/config.research.freqai.json"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_safety  # noqa: E402
@@ -129,20 +133,27 @@ def host_role(role_file: Path = HOST_ROLE_FILE) -> str:
         return "shared"
 
 
-def container_env(role: str) -> Dict[str, str]:
-    """Environment for `docker compose run`: bigger caps only on the research box."""
+def container_env(role: str, freqai: bool = False) -> Dict[str, str]:
+    """Environment for `docker compose run`: bigger caps only on the research box.
+
+    FreqAI runs only there, on the official FreqAI image of the same release.
+    """
     env = dict(os.environ)
     if role == "research":
         for key, value in RESEARCH_BOX_LIMITS.items():
             env.setdefault(key, value)
+    if freqai:
+        if role != "research":
+            raise RuntimeError("FreqAI strategies run only on the research box (CLAUDE.md rule 3)")
+        env["FREQTRADE_IMAGE_TAG"] = FREQAI_IMAGE_TAG
     return env
 
 
-def freqtrade(settings: Settings, args: List[str], capture: bool = False) -> str:
+def freqtrade(settings: Settings, args: List[str], capture: bool = False, freqai: bool = False) -> str:
     env = None
     if settings.runner == "docker":
         cmd = ["docker", "compose", "-f", COMPOSE_FILE, "run", "--rm", "freqtrade", *args]
-        env = container_env(host_role())
+        env = container_env(host_role(), freqai)
     elif settings.runner == "local":
         cmd = [*settings.freqtrade_cmd, *args]
     else:
@@ -155,9 +166,9 @@ def freqtrade(settings: Settings, args: List[str], capture: bool = False) -> str
     return (proc.stdout or "") + (proc.stderr or "") if capture else ""
 
 
-def freqtrade_version(settings: Settings) -> Optional[str]:
+def freqtrade_version(settings: Settings, freqai: bool = False) -> Optional[str]:
     try:
-        out = freqtrade(settings, ["--version"], capture=True)
+        out = freqtrade(settings, ["--version"], capture=True, freqai=freqai)
     except RuntimeError:
         return None
     m = re.search(r"freqtrade\s+(\d{4}\.\d+(?:\.\d+)?)", out, re.IGNORECASE)
@@ -210,6 +221,37 @@ def data_fingerprint(
     return files
 
 
+def uses_freqai(settings: Settings, strategy: str) -> bool:
+    """FreqAI strategies hand populate_indicators to self.freqai.start()."""
+    path = settings.path(settings.strategy_path) / f"{strategy}.py"
+    return path.is_file() and "self.freqai.start(" in path.read_text(encoding="utf-8")
+
+
+def config_args(settings: Settings, strategy: str, market: str) -> List[str]:
+    args = ["--config", settings.config_for(market)]
+    if uses_freqai(settings, strategy):
+        args += ["--config", FREQAI_CONFIG]
+    return args
+
+
+def reset_freqai_models(settings: Settings) -> Dict[str, Any]:
+    """Every FreqAI run trains from scratch: drop saved models/predictions of the identifier.
+
+    Within one run, oos_stress reuses the oos predictions (same window, only fees differ).
+    """
+    cfg_path = settings.path(FREQAI_CONFIG)
+    identifier = load_json(cfg_path)["freqai"]["identifier"]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,63}", identifier):
+        raise ValueError(f"bad freqai identifier {identifier!r}")
+    shutil.rmtree(settings.path(settings.userdir) / "models" / identifier, ignore_errors=True)
+    return {
+        "image_tag": FREQAI_IMAGE_TAG,
+        "config": FREQAI_CONFIG,
+        "config_sha256": sha256_file(cfg_path),
+        "identifier": identifier,
+    }
+
+
 def params_target(settings: Settings, strategy: str) -> Path:
     return settings.path(settings.strategy_path) / f"{strategy}.json"
 
@@ -235,8 +277,7 @@ def run_backtest(
         settings,
         [
             "backtesting",
-            "--config",
-            settings.config_for(market),
+            *config_args(settings, strategy, market),
             "--userdir",
             settings.userdir,
             "--strategy-path",
@@ -254,6 +295,7 @@ def run_backtest(
             "--cache",
             "none",
         ],
+        freqai=uses_freqai(settings, strategy),
     )
     latest = load_json(outdir / ".last_result.json")["latest_backtest"]
     return outdir / latest
@@ -274,8 +316,7 @@ def run_hyperopt(
         settings,
         [
             "hyperopt",
-            "--config",
-            settings.config_for(market),
+            *config_args(settings, strategy, market),
             "--userdir",
             settings.userdir,
             "--strategy-path",
@@ -299,6 +340,7 @@ def run_hyperopt(
             "--random-state",
             str(random_state),
         ],
+        freqai=uses_freqai(settings, strategy),
     )
     pointer = settings.path(settings.userdir) / "hyperopt_results" / ".last_result.json"
     return load_json(pointer)["latest_hyperopt"]
@@ -745,7 +787,10 @@ def _prepare(settings: Settings, rec: Dict[str, Any], strategy: str, splits_cfg:
     if problems:
         raise RuntimeError("Safety check failed: " + "; ".join(problems))
     rec["strategy"] = strategy_info(settings, strategy)
-    rec["environment"]["freqtrade_version"] = freqtrade_version(settings)
+    freqai = uses_freqai(settings, strategy)
+    rec["environment"]["freqtrade_version"] = freqtrade_version(settings, freqai)
+    if freqai:
+        rec["freqai"] = reset_freqai_models(settings)
     tf = _strategy_timeframe(settings, strategy)
     rec["data"]["timeframe"] = tf
     rec["data"]["files"] = data_fingerprint(
