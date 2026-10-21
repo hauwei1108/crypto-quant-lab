@@ -1,0 +1,20 @@
+{
+    "_comment": "Bitget spot dry-run of the frozen H15 strategy: the engineering check of the small live experiment (live/live_gates.json experiment_l1, sim_check B = 14 days and 10 closed trades, owner's choice 2026-10-21). Same strategy file (sha256 identical to the source run and to the Binance forward bot), default params. Config differences vs the Binance forward bot, all forced by the venue or the experiment caps: exchange bitget, DASH/USDT dropped (not listed on Bitget spot), dry_run_wallet 100 USDT (per-bot live cap), slots unchanged (24). No exchange keys: dry-run uses public data only. NOT a promotion: research verdict stays FAIL.",
+    "strategy": "TurtleRegimeV2",
+    "version": "1.0.0",
+    "strategy_file": "forward/bitget-h15/strategies/TurtleRegimeV2.py",
+    "sha256": "ae6c9620154d6d759138deca8755c247a89be761a836ea66062c395a24ebcce6",
+    "params": "defaults (no hyperopt), identical to the source run",
+    "config": "forward/bitget-h15/config.forward.json",
+    "config_sha256": "f1554a7a1631b65fff559706802ca9f6506b51dcd369841433dd9d5289b469d5",
+    "db_file": "tradesv3.forward.sqlite",
+    "source_run_id": "20261020-074339_TurtleRegimeV2",
+    "hypothesis": "H15",
+    "research_verdict": "FAIL",
+    "research_failure": "oos_bootstrap_daily_mean_ci_lower -1.33 bp/day (only failing gate)",
+    "promotion_eligible": false,
+    "track": "experiment_l1",
+    "exchange": "bitget",
+    "frozen_by": "Claude (project thread 小額實盤實驗路線, owner approved the experiment track 2026-10-21)",
+    "frozen_at": "2026-10-21"
+}

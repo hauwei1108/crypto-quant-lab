@@ -212,6 +212,8 @@ Last updated: 2026-10-21
 - 2026-10-21：H20、H21 結果（見第 3 節）。兩個都 FAIL、依登記都不做 V2。H20 的空頭一側否定（同 H17）；H21 是 24 次裡第一個 IS 和 OOS 每筆毛報酬都穩定為正的訊號，但 0.27%/筆撐不過吃單成本，只有掛單或更低手續費才可能有用，不能在這段 OOS 上調。同一段 OOS 已用 24 次。
   - EC2 記憶體：只停 H16 時可用 1548–1580 MB（門檻 1600），研究被擋兩次。**使用者在決策卡同意每次研究時短暫暫停 H15**；12:41–12:50 UTC 停 H16、H15，跑完 H20、H21 後重啟兩者。
 
+- 2026-10-21：小額實盤實驗的 **Bitget dry-run 工程檢查**事先登記（看任何 Bitget 資料前寫下）：H14、H15 各一個 bot（`forward/bitget-h14`、`forward/bitget-h15`），策略檔與 Binance forward bot 相同（sha256 一致）、預設參數、24 槽；只改交易所（Bitget，沒有 DASH/USDT，23 對）和 `dry_run_wallet` 100 USDT。判準照 `experiment_l1` sim check B：14 天且 ≥ 10 筆平倉、0 錯誤、心跳正常、無卡單，兩個 bot 用同一套規則並列，不事後挑。Bitget 的 dry-run 結果**不是**新的研究證據（成交仍是模擬的），用途是確認在 Bitget 上訊號、下單量、手續費與資料都正常。使用者同日自己停掉 `/opt/freqtrade` 的 `freqtrade-paper` 和 AI Quant Lab 的 `aiql-dashboard-paper`（restart policy 都是 no），主機可用記憶體從約 1.2 GB 升到約 1.8 GB，H16 保留。
+
 ## 6. Holdout 使用紀錄
 
 _尚未使用。_
