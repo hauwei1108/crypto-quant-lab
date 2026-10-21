@@ -309,4 +309,9 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Record: [runs/20261021-081139_LowVolLsV1/summary.md](runs/20261021-081139_LowVolLsV1/summary.md)
 - Failed gates:
   - oos_bootstrap_daily_mean_ci_lower: -0.00026363645638778876 not > 0.0
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: significance only, and the profit is long-side beta, not the low-volatility anomaly.** 6 of 7 gates pass: OOS 234 trades +47.8%, PF 1.33, max DD 18.7%, +44.0% under 0.15%/side stress, daily Sharpe 0.78 (IS 0.62, ratio 1.26). Only the daily-mean CI lower bound fails (−2.6 bp/day, CI [−2.6, +17.7] bp/day).
+  - Pre-registered M4 (sides) rejects the mechanism: OOS long 67 trades +483 USDT (funding −53), short 167 trades −4.5 USDT (funding +19); IS long +1,171 (funding −519), short −548. Shorting the most volatile coins earned nothing in OOS and lost in IS; the long book of the calmest coins (TRX alone +343 OOS) is a net-long market position.
+  - M2 fails: OOS top 10 trades are 158% of total profit (IS 186%). M3 fails: 180 OOS days with realized P&L (H14 had 208).
+  - The OOS edge over IS is consistent with the already-known 2023–25 BTC/large-cap outperformance that the pre-registration flagged as contamination.
+  - **Decision: dead end** (pre-registered: PASS-without-mechanism would not count either; no V2 on the same OOS). The low-volatility short leg is the part that would make this market-neutral, and it does not work on this pool.
