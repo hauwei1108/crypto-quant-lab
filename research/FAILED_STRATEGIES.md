@@ -300,3 +300,18 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Mechanism checks as registered: M1 OOS funding +119 USDT (supports), M2 IS funding +368 (supports), M3 OOS short-leg funding +87 (supports), M5 454 P&L days > 208 (supports). M4 not meaningful: total OOS profit is ~0 (top 10 trades +382 vs total +17.5).
   - The carry is real and about the size predicted: +1.6 bp/day OOS, +2.9 bp/day IS (registered estimate +1 to +5). It is eaten by price: the short leg (high-funding coins) loses on price in both samples (IS −515, OOS −165 USDT ex funding) — crowded coins kept rising more than the funding they paid. The book's price P&L dominates daily variance, as the pre-registration warned.
   - This is the "FAIL with M1–M3 supporting" row: funding spread exists on these 20 perps but is too small against price noise. **Decision: reject H17, stop this line; no other window, top_k, exit rank or median rule.** Same OOS, 20th test.
+
+## 20261021-074918_VolumeCapitulationV1 — VolumeCapitulationV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H18 pre-registered, run once: 1h drop of 3 sigma on 3x median volume, buy, exit at 24h mean or 48h; OOS daily-mean CI lower above 0 at 0.2% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-074918_VolumeCapitulationV1/summary.md](runs/20261021-074918_VolumeCapitulationV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.027678719160000014 not > 0.0
+  - oos_profit_factor: 0.9832705902069648 not >= 1.1
+  - oos_max_drawdown_account: 0.33722313654828423 not <= 0.25
+  - oos_stress_fee_profit_total: -0.18187690076000002 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0006834831762685695 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry): _pending_
