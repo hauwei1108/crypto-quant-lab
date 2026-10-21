@@ -314,4 +314,9 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - oos_stress_fee_profit_total: -0.18187690076000002 not > 0.0
   - oos_bootstrap_daily_mean_ci_lower: -0.0006834831762685695 not > 0.0
   - oos_to_is_daily_sharpe_ratio: None not >= 0.3
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: no edge in IS or OOS; knife-catching shape like H2.** IS 3,663 trades −24.3% (daily Sharpe −0.13, max DD 54%); OOS 2,096 trades −2.8%, PF 0.98, max DD 33.7%, daily Sharpe 0.04; −18.2% under 0.2%/side stress. Win rate 65%, but the average loss (−2.26 USDT) is about twice the average win (+1.19).
+  - Trades that ended below −8% (mostly the −10% stop): IS 781 trades, −3,065 USDT; OOS 303 trades, −1,304 USDT. The rebounds pay, but the shocks that keep falling cost more.
+  - Entries cluster on market-wide crash days (IS 2020-03-13: 76 entries, 2021-05-19: 64; OOS 2025-02-03: 47, 2024-08-05: 42), so the 24 pairs act as one bet on those days.
+  - Mechanism checks from the pre-registration: M1 (IS Sharpe > 0) fails; M2/M3 moot.
+  - **Decision: dead end** (pre-registered: no V2 on the same OOS). Short-term reversal after hourly shocks on these 24 spot pairs is now rejected twice (H2, H18), with and without a volume condition.
