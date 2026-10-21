@@ -29,6 +29,11 @@ on:
         description: "holdout only: run id whose frozen strategy is scored"
         type: string
         default: "none"
+      host:
+        description: "auto: download/pipeline/holdout go to the research box (if configured), everything else to the live box"
+        type: choice
+        options: [auto, live, research]
+        default: auto
 
 permissions:
   contents: read
@@ -50,7 +55,8 @@ jobs:
       actions: write # dispatch ci.yml on the run-record branch (PRs opened by GITHUB_TOKEN do not trigger CI)
     env:
       AWS_REGION: ap-east-2
-      INSTANCE_ID: ${{ vars.CQL_INSTANCE_ID }}
+      INSTANCE_ID: ${{ vars.CQL_INSTANCE_ID }} # live / forward-test box (always on)
+      RESEARCH_INSTANCE_ID: ${{ vars.CQL_RESEARCH_INSTANCE_ID }} # optional research box (stops itself when idle)
       BUCKET: ${{ vars.CQL_ARTIFACTS_BUCKET }}
       IN_ACTION: ${{ inputs.action }}
       IN_STRATEGY: ${{ inputs.strategy }}
@@ -58,6 +64,7 @@ jobs:
       IN_NO_HYPEROPT: ${{ inputs.no_hyperopt }}
       IN_HYPOTHESIS: ${{ inputs.hypothesis }}
       IN_SOURCE_RUN: ${{ inputs.source_run }}
+      IN_HOST: ${{ inputs.host }}
     steps:
       - uses: actions/checkout@v4
 
@@ -69,6 +76,7 @@ jobs:
           [[ $ROLE_ARN =~ ^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_-]+$ ]] || { echo "::error::CQL_AWS_ROLE_ARN missing/invalid (environment aws-research)"; missing=1; }
           [[ $INSTANCE_ID =~ ^i-[0-9a-f]{8,17}$ ]] || { echo "::error::CQL_INSTANCE_ID missing/invalid (environment aws-research)"; missing=1; }
           [[ $BUCKET =~ ^[a-z0-9][a-z0-9.-]{2,62}$ ]] || { echo "::error::CQL_ARTIFACTS_BUCKET missing/invalid (environment aws-research)"; missing=1; }
+          [[ -z $RESEARCH_INSTANCE_ID || $RESEARCH_INSTANCE_ID =~ ^i-[0-9a-f]{8,17}$ ]] || { echo "::error::CQL_RESEARCH_INSTANCE_ID invalid (environment aws-research)"; missing=1; }
           [ "$missing" = 0 ] || { echo "See deploy/README.md section 4 (activation checklist). Result: NOT VERIFIED"; exit 1; }
 
       - name: Validate inputs
@@ -89,6 +97,21 @@ jobs:
       # Prints only non-secret OIDC claims (never the token) so a trust-policy
       # mismatch ("Not authorized to perform sts:AssumeRoleWithWebIdentity") can be
       # compared against the role's sub/aud conditions.
+      - name: Pick the target instance
+        run: |
+          target=$INSTANCE_ID
+          case $IN_HOST in
+            research)
+              [[ -n $RESEARCH_INSTANCE_ID ]] || { echo "::error::host=research but CQL_RESEARCH_INSTANCE_ID is not set"; exit 1; }
+              target=$RESEARCH_INSTANCE_ID ;;
+            auto)
+              if [[ -n $RESEARCH_INSTANCE_ID && $IN_ACTION =~ ^(download|pipeline|holdout)$ ]]; then
+                target=$RESEARCH_INSTANCE_ID
+              fi ;;
+          esac
+          echo "TARGET_ID=$target" >> "$GITHUB_ENV"
+          echo "target instance: $target"
+
       - name: Show OIDC claims (sub / aud)
         run: |
           tok=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
@@ -104,6 +127,22 @@ jobs:
           role-session-name: cql-${{ github.run_id }}
           role-duration-seconds: 21600 # pipeline can run up to the SSM timeout (6 h); role MaxSessionDuration matches
 
+      # The research box stops itself 60 min after its last job; start it and wait
+      # until its SSM agent is online. ec2:StartInstances is allowed on that one
+      # instance only (deploy/cloudformation/cql-research-access.yaml).
+      - name: Start the research box
+        if: env.TARGET_ID == env.RESEARCH_INSTANCE_ID && env.RESEARCH_INSTANCE_ID != ''
+        run: |
+          aws ec2 start-instances --instance-ids "$TARGET_ID" --query 'StartingInstances[0].CurrentState.Name' --output text
+          aws ec2 wait instance-running --instance-ids "$TARGET_ID"
+          for _ in $(seq 60); do
+            ping=$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$TARGET_ID" \
+              --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null || true)
+            [ "$ping" = Online ] && { echo "SSM agent online"; exit 0; }
+            sleep 10
+          done
+          echo "::error::research box did not come online in SSM within 10 minutes"; exit 1
+
       - name: Send SSM command (CQL-Research)
         id: send
         # sourceRun only for holdout: an SSM document deployed before the holdout
@@ -114,7 +153,7 @@ jobs:
             '{action:[$a],gitSha:[$s],strategy:[$st],epochs:[$e],noHyperopt:[$n],hypothesis:[$h]}
              + (if $a == "holdout" then {sourceRun:[$r]} else {} end)')
           cmd_id=$(aws ssm send-command --document-name CQL-Research \
-            --instance-ids "$INSTANCE_ID" --parameters "$params" \
+            --instance-ids "$TARGET_ID" --parameters "$params" \
             --output-s3-bucket-name "$BUCKET" --output-s3-key-prefix ssm-output \
             --query Command.CommandId --output text)
           echo "command_id=$cmd_id" >> "$GITHUB_OUTPUT"
@@ -127,12 +166,12 @@ jobs:
           deadline=$(( $(date +%s) + 22200 )) # SSM timeout 21600 s + margin
           while :; do
             status=$(aws ssm get-command-invocation --command-id "$CMD_ID" \
-              --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
+              --instance-id "$TARGET_ID" --query Status --output text 2>/dev/null || echo Pending)
             case $status in Pending|InProgress|Delayed) ;; *) break ;; esac
             [ "$(date +%s)" -lt "$deadline" ] || { echo "timed out waiting for SSM (last status: $status)"; exit 1; }
             sleep 30
           done
-          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" \
+          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$TARGET_ID" \
             --query StandardOutputContent --output text | tee ssm-stdout.txt
           echo "status=$status" >> "$GITHUB_OUTPUT"
           run_id=$(sed -n 's/^CQL_RUN_ID=//p' ssm-stdout.txt | tail -n1)
@@ -142,7 +181,7 @@ jobs:
           if [ "$status" != Success ]; then
             echo "SSM status: $status"
             echo "--- SSM stderr (last 60 lines) ---"
-            aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" \
+            aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$TARGET_ID" \
               --query '[ResponseCode, StandardErrorContent]' --output text | tail -n 60
             exit 1
           fi

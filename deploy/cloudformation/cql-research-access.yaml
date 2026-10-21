@@ -3,7 +3,8 @@ Description: >-
   crypto-quant-lab research access (SPEC, NOT DEPLOYED). GitHub Actions (OIDC,
   one repo + one protected environment) may only run the fixed CQL-Research SSM
   document on one EC2 instance and read research artifacts. No shell, no
-  sessions, no EC2/IAM changes. Does not touch AI Quant Lab resources.
+  sessions, no EC2/IAM changes (only starting the research box, which stops
+  itself when idle).
 
 Parameters:
   GitHubOwner:
@@ -33,6 +34,13 @@ Parameters:
     Type: String
     AllowedPattern: "^i-[0-9a-f]{8,17}$"
     Default: i-0505322df6b72ab44
+    Description: The always-on live / forward-test instance.
+  ResearchInstanceId:
+    # Output ResearchInstanceId of stack cql-research-box (deploy/cloudformation/
+    # cql-research-box.yaml). Empty = no research box yet; everything runs on InstanceId.
+    Type: String
+    AllowedPattern: "^(|i-[0-9a-f]{8,17})$"
+    Default: ""
   CreateOidcProvider:
     Type: String
     AllowedValues: ["true", "false"]
@@ -58,6 +66,7 @@ Conditions:
   DoCreateClaudeUser: !Equals [!Ref CreateClaudeUser, "true"]
   DoCreateOidc: !Equals [!Ref CreateOidcProvider, "true"]
   HasInstanceRole: !Not [!Equals [!Ref InstanceRoleName, ""]]
+  HasResearchBox: !Not [!Equals [!Ref ResearchInstanceId, ""]]
 
 Resources:
   GitHubOidcProvider:
@@ -196,7 +205,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: cql-github-research
-      Description: GitHub Actions -> CQL-Research SSM document on one instance only.
+      Description: GitHub Actions -> CQL-Research SSM document on the live box and the research box only.
       MaxSessionDuration: 21600 # long pipelines; permissions stay limited to one document + one instance
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
@@ -218,12 +227,42 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              - Sid: RunFixedDocumentOnOneInstance
+              - Sid: RunFixedDocumentOnOurInstances
                 Effect: Allow
                 Action: ssm:SendCommand
                 Resource:
                   - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/CQL-Research
                   - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}
+                  - !If
+                    - HasResearchBox
+                    - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${ResearchInstanceId}
+                    - !Ref AWS::NoValue
+              # Research box (owner-approved 2026-10-21): it stops itself when idle, so the
+              # workflow / Claude may start it - that one instance only - and wait for it.
+              - !If
+                - HasResearchBox
+                - Sid: StartTheResearchBoxOnly
+                  Effect: Allow
+                  Action: ec2:StartInstances
+                  Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${ResearchInstanceId}
+                - !Ref AWS::NoValue
+              - !If
+                - HasResearchBox
+                - Sid: SeeInstanceState
+                  Effect: Allow
+                  Action:
+                    - ec2:DescribeInstances
+                    - ec2:DescribeInstanceStatus
+                    - ssm:DescribeInstanceInformation
+                  Resource: "*"
+                - !Ref AWS::NoValue
+              - Sid: NeverStartOtherInstances
+                Effect: Deny
+                Action: ec2:StartInstances
+                NotResource: !If
+                  - HasResearchBox
+                  - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${ResearchInstanceId}
+                  - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/none
               - Sid: ReadCommandResults
                 Effect: Allow
                 Action:
@@ -259,7 +298,25 @@ Resources:
                   - ssm:UpdateDocument
                   - ssm:UpdateDocumentDefaultVersion
                   - ssm:PutParameter
-                  - ec2:*
+                  - ec2:Run*
+                  - ec2:Stop*
+                  - ec2:Terminate*
+                  - ec2:Reboot*
+                  - ec2:Modify*
+                  - ec2:Create*
+                  - ec2:Delete*
+                  - ec2:Associate*
+                  - ec2:Disassociate*
+                  - ec2:Attach*
+                  - ec2:Detach*
+                  - ec2:Authorize*
+                  - ec2:Revoke*
+                  - ec2:Replace*
+                  - ec2:Import*
+                  - ec2:GetPasswordData
+                  - ec2:GetConsoleOutput
+                  - ec2:GetConsoleScreenshot
+                  - ec2-instance-connect:*
                   - iam:*
                 Resource: "*"
               # Small live experiment (CLAUDE.md rule 1 exception, 2026-10-21): the Bitget
@@ -288,16 +345,46 @@ Resources:
     Condition: DoCreateClaudeUser
     Properties:
       ManagedPolicyName: cql-claude-research-least-privilege
-      Description: Claude Code -> CQL-Research SSM document on one instance only.
+      Description: Claude Code -> CQL-Research SSM document on the live box and the research box only.
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
-          - Sid: RunFixedDocumentOnOneInstance
+          - Sid: RunFixedDocumentOnOurInstances
             Effect: Allow
             Action: ssm:SendCommand
             Resource:
               - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/CQL-Research
               - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}
+              - !If
+                - HasResearchBox
+                - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${ResearchInstanceId}
+                - !Ref AWS::NoValue
+          # Research box (owner-approved 2026-10-21): it stops itself when idle, so the
+          # workflow / Claude may start it - that one instance only - and wait for it.
+          - !If
+            - HasResearchBox
+            - Sid: StartTheResearchBoxOnly
+              Effect: Allow
+              Action: ec2:StartInstances
+              Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${ResearchInstanceId}
+            - !Ref AWS::NoValue
+          - !If
+            - HasResearchBox
+            - Sid: SeeInstanceState
+              Effect: Allow
+              Action:
+                - ec2:DescribeInstances
+                - ec2:DescribeInstanceStatus
+                - ssm:DescribeInstanceInformation
+              Resource: "*"
+            - !Ref AWS::NoValue
+          - Sid: NeverStartOtherInstances
+            Effect: Deny
+            Action: ec2:StartInstances
+            NotResource: !If
+              - HasResearchBox
+              - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${ResearchInstanceId}
+              - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/none
           - Sid: ReadCommandResults
             Effect: Allow
             Action:
@@ -333,7 +420,25 @@ Resources:
               - ssm:UpdateDocument
               - ssm:UpdateDocumentDefaultVersion
               - ssm:PutParameter
-              - ec2:*
+              - ec2:Run*
+              - ec2:Stop*
+              - ec2:Terminate*
+              - ec2:Reboot*
+              - ec2:Modify*
+              - ec2:Create*
+              - ec2:Delete*
+              - ec2:Associate*
+              - ec2:Disassociate*
+              - ec2:Attach*
+              - ec2:Detach*
+              - ec2:Authorize*
+              - ec2:Revoke*
+              - ec2:Replace*
+              - ec2:Import*
+              - ec2:GetPasswordData
+              - ec2:GetConsoleOutput
+              - ec2:GetConsoleScreenshot
+              - ec2-instance-connect:*
             Resource: "*"
           - Sid: NeverLiveSecrets
             Effect: Deny
