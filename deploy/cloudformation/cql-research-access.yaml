@@ -27,7 +27,11 @@ Parameters:
     Default: aws-research
     Description: GitHub Environment with required reviewers; only jobs in it can assume the role.
   InstanceId:
-    Type: AWS::EC2::Instance::Id
+    # Plain String on purpose: AWS::EC2::Instance::Id makes CloudFormation call
+    # ec2:DescribeInstances with the stack role (cql-cfn-exec), which has no EC2
+    # access, so every update rolled back (2026-10-21, owner-approved fix).
+    Type: String
+    AllowedPattern: "^i-[0-9a-f]{8,17}$"
     Default: i-0505322df6b72ab44
   CreateOidcProvider:
     Type: String
