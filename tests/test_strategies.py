@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 from conftest import FUTURES_STRATEGIES, STRATEGIES, STRATEGY_DIR, load_strategy
-from make_synthetic_data import make_ohlcv
+from make_synthetic_data import add_shocks, make_ohlcv
 
 SIGNAL_COLS = ["enter_long", "exit_long", "enter_short", "exit_short"]
 
@@ -28,7 +28,11 @@ SYNTHETIC_SEED = {"1h": 7, "4h": 1}
 
 @pytest.fixture(scope="module")
 def candles_by_tf():
-    return {tf: make_ohlcv("2024-01-01", 1500, tf, 40000.0, seed=SYNTHETIC_SEED[tf]) for tf in SYNTHETIC_SEED}
+    candles = {
+        tf: make_ohlcv("2024-01-01", 1500, tf, 40000.0, seed=SYNTHETIC_SEED[tf]) for tf in SYNTHETIC_SEED
+    }
+    candles["1h"] = add_shocks(candles["1h"], every=250)
+    return candles
 
 
 def test_every_strategy_file_is_listed():

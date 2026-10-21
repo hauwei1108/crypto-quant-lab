@@ -1,6 +1,6 @@
 # Research Memory
 
-Last updated: 2026-10-20
+Last updated: 2026-10-21
 
 > 規則見 `.claude/skills/research-memory/SKILL.md`。事實必須引用 run_id；沒有 run_id 的都是假說。
 
@@ -86,6 +86,8 @@ Last updated: 2026-10-20
 | H15 | TurtleRegimeV2 規則與參數不變（預設、不跑 hyperopt），同 H14 的 24 個幣池；對照 H14，區分「幣池」與「訊號家族」的效果 | TurtleRegimeV2 | **FAIL**：只差日均 CI（`20261020-074339_TurtleRegimeV2`，−1.33 bp/天，和 6 對時相同；日 Sharpe 1.32） |
 | H16 | 20 個永續合約上的多空中性橫截面動能：每天 00:00 UTC 依 30 天報酬排名，做多前 4、做空後 4（排名掉出前 6 才出場），等額部位、1 倍；報酬來自幣之間的強弱差，不集中在少數大盤行情，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率） | CsMomentumLsV1 | **否定**：IS、OOS 都沒有優勢，空頭一側兩段都虧（`20261020-081355_CsMomentumLsV1`，OOS −5.1%，7 個 gate 中 6 個 FAIL） |
 | H17 | 20 個永續合約上的資金費率利差：每天 00:00 UTC 依過去 7 天已結算資金費率總和排名，做空付費最高 4 個、做多最低 4 個（掉出第 6 或跑到中位數另一邊出場），其餘結構同 H16；報酬來自槓桿多頭付的資金費，不是價格方向，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率）。事先登記：`research/proposals/2026-10-20-h17-funding-carry.md` | FundingCarryLsV1 | **FAIL**（事先登記、只跑一次）：資金費淨收入為正、量級如預期（OOS +1.6 bp/天），但空頭一側價格虧損吃掉它；OOS +1.75%，PF 1.01，日均 CI 下界 −6.92 bp/天（`20261020-094704_FundingCarryLsV1`）。這條線停止 |
+| H18 | 24 個現貨幣 1h：一小時報酬 ≤ −3 × 前 30 天每小時標準差且成交量 ≥ 3 × 前 30 天中位數時買進，回到 24 小時均價或滿 48 小時賣出、停損 −10%；強迫賣壓後提供流動性的報酬，持倉以小時計，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。事先登記：`research/proposals/2026-10-21-h18-h19.md` | VolumeCapitulationV1 | **已登記、未執行** |
+| H19 | 20 個永續 4h：每天 00:00 UTC 依 30 天實現波動排名，做多最低 4 個、做空最高 4 個（掉出第 6 出場），部位按 `min(1, 中位數波動 ÷ 自身波動)` 平衡、1 倍；低風險異象，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率）。事先登記同上 | LowVolLsV1 | **已登記、未執行** |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -187,6 +189,11 @@ Last updated: 2026-10-20
   - 新增 `research.py holdout <run_id> --confirm-holdout`（比對 sha256、交易對、成本；任何 holdout 結果存在後拒絕再跑）與 SSM 動作 `holdout`（參數 `sourceRun`）。
   - 代價：用完之後，所有策略都沒有乾淨的 holdout；之後要升級 Paper 的策略需要人類另定新的檢驗資料。
   - **後續（同日）：人類在決策卡選「保留不跑」**，理由是原卡片沒說明跑完 holdout 就用掉，而且規則 9 規定 holdout 只用於 Paper 升級候選，H14 不是候選。H14 **沒有**跑 holdout，holdout 仍未使用（第 6 節）。登記文件標為「已登記、未執行」；`research.py holdout` 與 SSM 動作保留給之後的候選（CloudFormation stack 尚未更新到含 `holdout` 動作的版本，用之前要先更新）。
+
+- 2026-10-21：**使用者在 thread 決定不等前向測試結果，繼續找能過研究門檻的策略**（在被提醒「同一段 OOS 已用約 20 次」之後再次確認）。事先登記 H18、H19（`research/proposals/2026-10-21-h18-h19.md`，看任何數字前合併），各只跑一次 `--no-hyperopt`，同一段 OOS 第 21、22 次，PASS 也須 holdout 確認、由人類決定。
+  - 選法：列了 5 個報酬來源和趨勢不同的候選（爆量急跌反彈、低波動異象、資金費率擠壓、BTC 領先追趕、時段季節性），先做前兩個；其餘理由見登記文件第 1 節。
+  - 測試資料：`make_synthetic_data.py` 新增 `add_shocks`，在 1h 合成行情每 250 根插入一根 −6%、8 倍量的 K 線，否則高斯合成資料永遠不會觸發 H18 的進場條件。只影響合成資料。
+  - EC2 觸發：這個 session 的網路擋住 SSM，改用 GitHub workflow `research-on-ec2`，由使用者逐次核准。
 
 ## 6. Holdout 使用紀錄
 
