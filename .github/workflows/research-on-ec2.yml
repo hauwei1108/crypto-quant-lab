@@ -100,10 +100,13 @@ jobs:
 
       - name: Send SSM command (CQL-Research)
         id: send
+        # sourceRun only for holdout: an SSM document deployed before the holdout
+        # action has no such parameter and rejects the whole command.
         run: |
           params=$(jq -nc --arg a "$IN_ACTION" --arg s "$GITHUB_SHA" --arg st "$IN_STRATEGY" \
             --arg e "$IN_EPOCHS" --arg n "$IN_NO_HYPEROPT" --arg h "$IN_HYPOTHESIS" --arg r "$IN_SOURCE_RUN" \
-            '{action:[$a],gitSha:[$s],strategy:[$st],epochs:[$e],noHyperopt:[$n],hypothesis:[$h],sourceRun:[$r]}')
+            '{action:[$a],gitSha:[$s],strategy:[$st],epochs:[$e],noHyperopt:[$n],hypothesis:[$h]}
+             + (if $a == "holdout" then {sourceRun:[$r]} else {} end)')
           cmd_id=$(aws ssm send-command --document-name CQL-Research \
             --instance-ids "$INSTANCE_ID" --parameters "$params" \
             --output-s3-bucket-name "$BUCKET" --output-s3-key-prefix ssm-output \
