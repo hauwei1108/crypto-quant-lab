@@ -335,3 +335,15 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - M2 fails: OOS top 10 trades are 158% of total profit (IS 186%). M3 fails: 180 OOS days with realized P&L (H14 had 208).
   - The OOS edge over IS is consistent with the already-known 2023–25 BTC/large-cap outperformance that the pre-registration flagged as contamination.
   - **Decision: dead end** (pre-registered: PASS-without-mechanism would not count either; no V2 on the same OOS). The low-volatility short leg is the part that would make this market-neutral, and it does not work on this pool.
+
+## 20261021-124426_FundingSqueezeV1 — FundingSqueezeV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H20 pre-registered, run once: perps, long when own 3-day funding below 0, short above 0.27%, exit near 0.09%, 1x; OOS daily-mean CI lower above 0 at 0.15% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-124426_FundingSqueezeV1/summary.md](runs/20261021-124426_FundingSqueezeV1/summary.md)
+- Failed gates:
+  - oos_max_drawdown_account: 0.3963598027869934 not <= 0.25
+  - oos_bootstrap_daily_mean_ci_lower: -0.0009143769073188056 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry): _pending_
