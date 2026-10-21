@@ -78,7 +78,13 @@ jobs:
           re='^[A-Za-z0-9 .,:;()%/+_-]{1,200}$'
           [[ $IN_HYPOTHESIS =~ $re ]] || { echo "bad hypothesis"; exit 1; }
           [[ $IN_SOURCE_RUN =~ ^(none|[0-9]{8}-[0-9]{6}_[A-Za-z][A-Za-z0-9]{2,63})$ ]] || { echo "bad source_run"; exit 1; }
-          test -f "user_data/strategies/${IN_STRATEGY}.py" || { echo "unknown strategy"; exit 1; }
+          if [[ $IN_ACTION =~ ^forward-(start|stop)$ ]]; then
+            # forward-start/stop address a bot by its forward/BOTS.json key (e.g. TsMomentumV3Bitget)
+            python3 -c 'import json,sys; sys.exit(sys.argv[1] not in json.load(open("forward/BOTS.json")))' "$IN_STRATEGY" \
+              || { echo "unknown forward bot"; exit 1; }
+          else
+            test -f "user_data/strategies/${IN_STRATEGY}.py" || { echo "unknown strategy"; exit 1; }
+          fi
 
       # Prints only non-secret OIDC claims (never the token) so a trust-policy
       # mismatch ("Not authorized to perform sts:AssumeRoleWithWebIdentity") can be
