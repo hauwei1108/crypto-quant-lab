@@ -31,7 +31,7 @@ def candles_by_tf():
     candles = {
         tf: make_ohlcv("2024-01-01", 1500, tf, 40000.0, seed=SYNTHETIC_SEED[tf]) for tf in SYNTHETIC_SEED
     }
-    candles["1h"] = add_shocks(candles["1h"], every=250)
+    candles["1h"] = add_shocks(candles["1h"], every=250, recover=0.6)
     return candles
 
 

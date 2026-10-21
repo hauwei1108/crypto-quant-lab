@@ -61,12 +61,16 @@ def make_ohlcv(start: str, periods: int, freq: str, base: float, seed: int) -> p
     )
 
 
-def add_shocks(df: pd.DataFrame, first: int = 800, every: int = 250, drop: float = 0.06) -> pd.DataFrame:
+def add_shocks(
+    df: pd.DataFrame, first: int = 800, every: int = 250, drop: float = 0.06, recover: float = 0.0
+) -> pd.DataFrame:
     """Insert rare one-candle crashes on 8x volume.
 
     Gaussian returns never reach the 3-sigma, 3x-volume hours that event
     strategies (VolumeCapitulationV1) trade. Prices after each shock keep their
-    shape, shifted down by `drop`.
+    shape, shifted down by `drop`; with `recover` > 0, prices from two candles
+    later on win back that fraction of the drop (for strategies that exit on a
+    partial rebound, e.g. IdioJumpFadeV1).
     """
     df = df.copy()
     prices = ["open", "high", "low", "close"]
@@ -75,6 +79,8 @@ def add_shocks(df: pd.DataFrame, first: int = 800, every: int = 250, drop: float
         df.loc[k, "open"] /= 1 - drop
         df.loc[k, "high"] = df.loc[k, "open"]
         df.loc[k, "volume"] *= 8
+        if recover:
+            df.loc[k + 2 :, prices] *= 1 + recover * drop / (1 - drop)
     return df
 
 
@@ -116,7 +122,11 @@ def main() -> None:
         for tf in args.timeframes:
             freq, per_day = freq_map[tf]
             df = make_ohlcv(args.start, args.days * per_day, freq, base, seed)
-            if tf == "1h":
+            if tf == "1h" and futures:
+                # Shocks at different candles per pair, so BTC is flat during the
+                # other pairs' shocks (IdioJumpFadeV1); only 1h futures data uses this.
+                df = add_shocks(df, first=800 + 17 * seed, recover=0.6)
+            elif tf == "1h":
                 df = add_shocks(df)
             handler.ohlcv_store(pair, tf, df, candle_type)
             print(f"wrote synthetic {pair} {tf}: {len(df)} candles")
