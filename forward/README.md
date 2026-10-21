@@ -10,6 +10,7 @@
 | H16 | CsMomentumLsV1 v1.0.0 | `20261020-081355_CsMomentumLsV1` | FAIL（7 項 gate 錯 6 項） | 20 個 USDT-M 永續，多空中性，1 倍隔離 | `forward/h16/`（`cql-forward-h16`） |
 | H14-Bitget | TsMomentumV3 v1.0.0（同一個檔） | `20261020-074142_TsMomentumV3` | FAIL | **Bitget** 23 幣現貨、100 USDT | `forward/bitget-h14/`（`cql-forward-bitget-h14`，8085） |
 | H15-Bitget | TurtleRegimeV2 v1.0.0（同一個檔） | `20261020-074339_TurtleRegimeV2` | FAIL | **Bitget** 23 幣現貨、100 USDT | `forward/bitget-h15/`（`cql-forward-bitget-h15`，8086） |
+| H23 | IdioJumpFadeV1 v1.0.0 | `20261021-135032_IdioJumpFadeV1` | FAIL（OOS 7 關過 5，IS −7.8%） | 20 個 USDT-M 永續，多空 1 倍隔離 | `forward/h23/`（`cql-forward-h23`，8087）；判準見 `research/proposals/2026-10-22-h23-forward.md`，未啟動 |
 
 兩個 Bitget bot（2026-10-21）是小額實盤實驗（`live/live_gates.json` 的 `experiment_l1`）的**工程檢查**：同一個凍結策略檔，在要上真錢的交易所先 dry-run，
 滿 14 天且 ≥ 10 筆平倉、0 錯誤（使用者選的 sim check B）才可能轉真錢。和 Binance forward bot 的差異只有交易所（Bitget 沒有 DASH/USDT，剩 23 對）與

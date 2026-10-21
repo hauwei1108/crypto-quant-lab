@@ -1,0 +1,18 @@
+{
+    "_comment": "Frozen forward-test (dry-run) strategy, see forward/README.md and research/proposals/2026-10-22-h23-forward.md. NOT a paper/live promotion: the source run's research verdict is FAIL, so promotion_eligible is false. Pre-registered before the bot starts: judged only on data after its start, never by re-running the 2023-07..2025-07 OOS. USDT-M perpetuals, 1x isolated margin, 20 pairs (BTC is the reference, never traded), 12 slots, dry-run; funding is simulated by freqtrade.",
+    "strategy": "IdioJumpFadeV1",
+    "version": "1.0.0",
+    "strategy_file": "forward/h23/strategies/IdioJumpFadeV1.py",
+    "sha256": "d211912f8c68ff340a71f8243296665c0ebf98430145bbe3278f506d1789247e",
+    "params": "defaults (no hyperopt), identical to the source run",
+    "config": "forward/h23/config.forward.json",
+    "config_sha256": "476b0aa0e7591663075eeb1f74c21d15e4c1ab10743eac02ce5fb22f0a3377e1",
+    "db_file": "tradesv3.forward.sqlite",
+    "source_run_id": "20261021-135032_IdioJumpFadeV1",
+    "hypothesis": "H23",
+    "research_verdict": "FAIL",
+    "research_failure": "OOS passed 5 of 7 gates (+13.2%, DD 6.5%, daily Sharpe 0.95) but the daily-mean CI lower bound was -0.09 bp/day and IS lost 7.8%, so OOS/IS failed",
+    "promotion_eligible": false,
+    "frozen_by": "Claude (project thread; owner asked to keep looking for a PASS strategy, H23 forward test proposed 2026-10-21)",
+    "frozen_at": "2026-10-22"
+}
