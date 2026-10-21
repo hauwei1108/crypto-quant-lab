@@ -224,6 +224,7 @@ Last updated: 2026-10-21
 - 2026-10-21：研究機（i-00a653885562dc4aa，16 GB）上線後使用者問「可以開始新的研究了？」。事先登記 H24（日內時段，IS hyperopt）、H25（月初月底），只看時鐘、不看價格；同一段 OOS 第 27、28 次，事前 PASS 機率各約 2–3%。H23 不重跑。若只敗日均 CI、其餘六關過且機制支持，可提議走 Bitget 模擬（人類決定）。
 - 2026-10-21：H24 第一次在研究機跑（run `20261021-170239_TimeOfDayV1`），IS hyperopt 開始約 5 分鐘後容器被記憶體上限砍掉（exit 137，研究容器仍是共用主機時代的 1.5 GiB），沒有產生任何回測數字，判定 NOT VERIFIED，依登記第 4 節不算那唯一一次。修正：研究機（etc/role = research）上的研究容器放寬到 8 GiB / 2 CPU，其他主機維持 1.5 GiB / 1 CPU；hyperopt 設定（100 epochs、random state、`-j 1`）不變，修好後重跑。
 - 2026-10-21：H24、H25 都 FAIL（同一段 OOS 第 27、28 次），依登記不做 V2。H24：日內時段效果存在但每天約 0.05–0.1%，小於 0.2% 來回成本；以後不再試「每天一次來回」的時段策略。H25：IS 漂亮、OOS 反轉，月份事件太少（OOS 24 個）無法驗證；不再試月初月底的變形。研究機已實際跑完一次含 hyperopt 的完整 pipeline（約 80 分鐘），可作為之後研究的預設主機。
+- 2026-10-22：使用者說「繼續」。原想登記「上升趨勢中買日線回檔」，查紀錄是 H5（TrendPullbackV1）的同一家族，不跑。手上資料的訊號家族大多已試過，改提議把 H23 送前向測試（事先登記 `research/proposals/2026-10-22-h23-forward.md`、凍結在 `forward/h23/`、判準 90 天寫死），取代 H16 那個對照組 bot；要不要換、要不要繼續挖舊資料或開 FreqAI，由人類在 thread 決定。
 
 - 2026-10-21：小額實盤實驗的 **Bitget dry-run 工程檢查**事先登記（看任何 Bitget 資料前寫下）：H14、H15 各一個 bot（`forward/bitget-h14`、`forward/bitget-h15`），策略檔與 Binance forward bot 相同（sha256 一致）、預設參數、24 槽；只改交易所（Bitget，沒有 DASH/USDT，23 對）和 `dry_run_wallet` 100 USDT。判準照 `experiment_l1` sim check B：14 天且 ≥ 10 筆平倉、0 錯誤、心跳正常、無卡單，兩個 bot 用同一套規則並列，不事後挑。Bitget 的 dry-run 結果**不是**新的研究證據（成交仍是模擬的），用途是確認在 Bitget 上訊號、下單量、手續費與資料都正常。使用者同日自己停掉 `/opt/freqtrade` 的 `freqtrade-paper` 和 AI Quant Lab 的 `aiql-dashboard-paper`（restart policy 都是 no），主機可用記憶體從約 1.2 GB 升到約 1.8 GB，H16 保留。
 

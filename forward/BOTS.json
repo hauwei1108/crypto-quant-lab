@@ -35,5 +35,12 @@
         "project": "cql-forward-bitget-h15",
         "runtime": "forward/bitget-h15/runtime",
         "ui_port": 8086
+    },
+    "IdioJumpFadeV1": {
+        "lock": "forward/h23/FORWARD_LOCK.json",
+        "compose": "docker-compose.forward-h23.yml",
+        "project": "cql-forward-h23",
+        "runtime": "forward/h23/runtime",
+        "ui_port": 8087
     }
 }
