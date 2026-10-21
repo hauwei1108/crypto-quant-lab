@@ -2,7 +2,8 @@
 # Isolated from /opt/freqtrade (paper trading + FreqUI) and AI Quant Lab:
 #   - separate compose project name, no published ports, no api_server
 #   - mounts only this repo's user_data (data, results, strategies)
-#   - resource caps sized for a shared t4g.medium (4 GiB)
+#   - resource caps sized for a shared t4g.medium (4 GiB); research.py raises
+#     them on the dedicated research box (etc/role = research, 16 GiB)
 # Invoked via scripts/research.py (CQL_RUNNER=docker, the default).
 name: cql-research
 
@@ -13,8 +14,8 @@ services:
     working_dir: /freqtrade
     volumes:
       - ./user_data:/freqtrade/user_data
-    mem_limit: 1536m
-    memswap_limit: 1536m
-    cpus: 1.0
+    mem_limit: ${CQL_RESEARCH_MEM:-1536m}
+    memswap_limit: ${CQL_RESEARCH_MEM:-1536m}
+    cpus: ${CQL_RESEARCH_CPUS:-1.0}
     # Entrypoint of the official image is `freqtrade`; arguments come from research.py.
     command: ["--version"]
