@@ -13,9 +13,10 @@
 # holdout scores the frozen strategy of one recorded run (SOURCE_RUN) on the
 # holdout split; research.py refuses if the holdout was already looked at.
 #
-# forward-* actions manage the dry-run forward-test bot (compose project
-# cql-forward, docker-compose.forward.yml, strategy frozen in
-# forward/FORWARD_LOCK.json). They only ever address that compose project.
+# forward-* actions manage the dry-run forward-test bots registered in
+# forward/BOTS.json (one compose project cql-forward* per bot, strategy frozen
+# in that bot's FORWARD_LOCK.json). forward-start / forward-stop address only
+# the bot named by STRATEGY; status and report cover every registered bot.
 set -euo pipefail
 
 ACTION=${1:-}
@@ -43,10 +44,35 @@ HYPOTHESIS_RE='^[A-Za-z0-9 .,:;()%/+_-]{1,200}$'
 [[ $SOURCE_RUN =~ ^(none|[0-9]{8}-[0-9]{6}_[A-Za-z][A-Za-z0-9]{2,63})$ ]] || { echo "bad sourceRun"; exit 64; }
 
 as_user() { runuser -u "$RUN_USER" -- env CQL_RUNNER=docker CQL_RESEARCH_DIR="$RESULTS" "$@"; }
-FWD_COMPOSE=(docker compose -p cql-forward -f "$REPO/docker-compose.forward.yml")
-FWD_RUNTIME=$REPO/forward/runtime
+# Research containers are capped at 1.5 GiB; with the forward bots running,
+# refuse to start one unless the host still has that much available, so a
+# research job can never push the shared host (AI Quant Lab) into the OOM killer.
+MIN_AVAILABLE_MB=1600
+
+bot_names() {
+  python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))))' "$REPO/forward/BOTS.json"
+}
+
+# Point FWD_* at one registered bot; refuses names not in forward/BOTS.json.
+select_bot() {
+  local fields
+  fields=$(python3 -c '
+import json, re, sys
+bot = json.load(open(sys.argv[1])).get(sys.argv[2])
+if not bot:
+    sys.exit(1)
+vals = [bot["project"], bot["compose"], bot["runtime"]]
+assert re.fullmatch(r"cql-forward[a-z0-9-]*", vals[0])
+assert all(re.fullmatch(r"[A-Za-z0-9._/-]+", v) and ".." not in v for v in vals[1:])
+assert vals[2].startswith("forward/")
+print(" ".join(vals))' "$REPO/forward/BOTS.json" "$1") || { echo "unknown forward bot $1 (see forward/BOTS.json)"; exit 64; }
+  read -r FWD_PROJECT FWD_COMPOSE_FILE FWD_RUNTIME_REL <<< "$fields"
+  FWD_COMPOSE=(docker compose -p "$FWD_PROJECT" -f "$REPO/$FWD_COMPOSE_FILE")
+  FWD_RUNTIME=$REPO/$FWD_RUNTIME_REL
+}
 
 forward_status() {
+  echo "=== $1 ($FWD_PROJECT) ==="
   as_user "${FWD_COMPOSE[@]}" ps --all
   if [[ -f $FWD_RUNTIME/started_at ]]; then echo "started_at $(cat "$FWD_RUNTIME/started_at")"; fi
   if [[ -f $FWD_RUNTIME/logs/freqtrade.log ]]; then
@@ -56,7 +82,29 @@ forward_status() {
     echo "--- log tail ---"
     tail -n 15 "$FWD_RUNTIME/logs/freqtrade.log"
   fi
+}
+
+forward_status_all() {
+  local name
+  for name in $(bot_names); do
+    select_bot "$name"
+    forward_status "$name"
+  done
+  echo "=== resources ==="
+  local ids
+  ids=$(docker ps -q --filter name=cql-forward)
+  # shellcheck disable=SC2086
+  [[ -z $ids ]] || docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}' $ids || true
   free -m
+}
+
+require_memory() {
+  local avail
+  avail=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
+  if (( avail < MIN_AVAILABLE_MB )); then
+    echo "only ${avail} MB available (< ${MIN_AVAILABLE_MB} MB); not starting a research container next to the forward bots"
+    exit 75
+  fi
 }
 
 # Print the tail of a research.py run and upload its run directory to S3.
@@ -74,7 +122,7 @@ ship_run() {
 
 # Read-only; no checkout, so it also works while a research job holds the lock.
 if [[ $ACTION == forward-status ]]; then
-  forward_status
+  forward_status_all
   exit 0
 fi
 
@@ -84,7 +132,7 @@ flock -n 9 || { echo "another research job is running"; exit 75; }
 if [[ $ACTION == status ]]; then
   as_user git -C "$REPO" log -1 --oneline
   docker ps --filter label=com.docker.compose.project=cql-research
-  docker ps --filter label=com.docker.compose.project=cql-forward
+  docker ps --filter name=cql-forward
   free -m
   df -h "$BASE"
   exit 0
@@ -110,7 +158,8 @@ case $ACTION in
     ;;
   forward-start)
     # Dry-run only: check_safety above has verified dry_run, no keys, no public
-    # ports and the FORWARD_LOCK hashes at this commit.
+    # ports and every FORWARD_LOCK hash at this commit.
+    select_bot "$STRATEGY"
     as_user mkdir -p "$FWD_RUNTIME/logs"
     # The forward-test clock starts with the bot's first successful start (when
     # freqtrade creates its trade database). Until then, a failed attempt resets
@@ -128,14 +177,16 @@ case $ACTION in
     as_user "${FWD_COMPOSE[@]}" pull --quiet
     as_user "${FWD_COMPOSE[@]}" up -d --force-recreate
     sleep 90
-    forward_status
-    restarts=$(docker inspect -f '{{.RestartCount}}' cql-forward-freqtrade-1 2>/dev/null || echo unknown)
+    forward_status "$STRATEGY"
+    free -m
+    restarts=$(docker inspect -f '{{.RestartCount}}' "$FWD_PROJECT-freqtrade-1" 2>/dev/null || echo unknown)
     echo "restart count: $restarts"
     as_user "${FWD_COMPOSE[@]}" ps --status running --quiet | grep -q . && [[ $restarts == 0 ]] \
       && grep -q 'to: RUNNING' "$FWD_RUNTIME/logs/freqtrade.log" \
       || { echo "forward-test bot did not start cleanly"; as_user "${FWD_COMPOSE[@]}" stop; exit 1; }
     ;;
   forward-stop)
+    select_bot "$STRATEGY"
     as_user "${FWD_COMPOSE[@]}" stop
     as_user "${FWD_COMPOSE[@]}" ps --all
     ;;
@@ -147,7 +198,10 @@ case $ACTION in
     as_user python3 scripts/live_readiness.py --out "$stage/$report_id"
     rc=$?
     set -e
-    as_user "${FWD_COMPOSE[@]}" ps --all > "$stage/$report_id/compose-ps.txt" 2>&1 || true
+    for name in $(bot_names); do
+      select_bot "$name"
+      as_user "${FWD_COMPOSE[@]}" ps --all >> "$stage/$report_id/compose-ps.txt" 2>&1 || true
+    done
     if [[ -n $BUCKET ]]; then
       tar -C "$stage" -czf "/tmp/$report_id.tar.gz" "$report_id"
       aws s3 cp --only-show-errors "/tmp/$report_id.tar.gz" "s3://$BUCKET/runs/$report_id.tar.gz"
@@ -159,9 +213,11 @@ case $ACTION in
     [[ $rc -le 2 ]] || exit "$rc"  # 0/1/2 = PASS/FAIL/NOT VERIFIED are all valid reports
     ;;
   download)
+    require_memory
     as_user python3 scripts/research.py download
     ;;
   pipeline)
+    require_memory
     args=(pipeline "$STRATEGY" --epochs "$EPOCHS" --hypothesis "$HYPOTHESIS")
     [[ $NO_HYPEROPT == true ]] && args+=(--no-hyperopt)
     set +e
@@ -174,6 +230,7 @@ case $ACTION in
     ;;
   holdout)
     [[ $SOURCE_RUN != none ]] || { echo "holdout needs sourceRun"; exit 64; }
+    require_memory
     set +e
     out=$(as_user python3 scripts/research.py holdout "$SOURCE_RUN" --confirm-holdout \
       --hypothesis "$HYPOTHESIS" 2>&1)

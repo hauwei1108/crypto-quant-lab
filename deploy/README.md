@@ -131,7 +131,7 @@ CQL-Research 文件（Command，schema 2.2）
 9. **前向測試 bot（`forward-*` 動作，2026-10-20 加入）：** SSM 文件的 `action` 允許值加了 `forward-start`、`forward-stop`、`forward-status`、`forward-report`。需要人類做一次：
    - CloudFormation → 這個 stack → Update → Replace current template → 上傳 main 上的 `cloudformation/cql-research-access.yaml`，參數全部沿用 → 提交（只會更新 `CQL-Research` 文件的新版本，不動 IAM 與 bucket）。
    - 之後由 Claude 或 workflow 執行 `self-update`（安裝新的入口腳本），再執行 `forward-start`。
-   這些動作只操作 compose project `cql-forward`（`docker-compose.forward.yml`，掛載 repo 內的 `forward/`，無 port、api_server 關閉、dry-run、768 MiB / 0.5 CPU），不碰 `/opt/freqtrade` 與 AI Quant Lab。說明見 `../forward/README.md`。
+   這些動作只操作 `forward/BOTS.json` 登記的 compose project `cql-forward*`（每個 bot 一個 `docker-compose.forward*.yml`，掛載 repo 內的 `forward/`，無 port、api_server 關閉、dry-run、768 MiB / 0.5 CPU），不碰 `/opt/freqtrade` 與 AI Quant Lab。`forward-start`、`forward-stop` 用 `strategy` 參數指定 bot（2026-10-21 起；H14 是 `TsMomentumV3`），`forward-status`、`forward-report` 涵蓋全部。說明見 `../forward/README.md`。
 
 10. **Claude 自己更新 stack（`cql-cfn-exec`，2026-10-20 經擁有者在 thread 文字同意）：** 範本新增 CloudFormation 執行角色 `cql-cfn-exec`，並給 `cql-claude-research` 更新**這一個** stack 的權限（建立/執行 change set、讀 stack），以及只能把 `cql-cfn-exec` 交給 CloudFormation 用（`iam:PassRole`）。其他 IAM、EC2、直接改 SSM 文件仍然 Deny。
    - 執行角色只能動這個範本自己的資源：`CQL-Research` 文件、`cql-*` 的 IAM 角色/使用者/政策（只能附加 `cql-*` 政策，不能建 access key）、GitHub OIDC provider、artifacts bucket 的設定（不能讀寫物件）。

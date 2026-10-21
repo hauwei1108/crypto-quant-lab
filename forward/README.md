@@ -1,8 +1,18 @@
 # forward/ — dry-run forward test (研究資料收集，不是升級)
 
-這個目錄凍結一個策略版本，在 EC2 上用 dry-run 從今天開始累積**真正的樣本外**資料。
+這個目錄凍結策略版本，在 EC2 上用 dry-run 從啟動那天開始累積**真正的樣本外**資料。
+每個 bot 登記在 `BOTS.json`（lock、compose 檔、compose project、runtime 目錄），一個 bot 一個 compose project。
 
-- 目前凍結：**H14 TsMomentumV3 v1.0.0**，預設參數，來源 run `20261020-074142_TsMomentumV3`。
+| Bot | 策略 | 來源 run | 研究判定 | 市場 | 目錄 |
+|---|---|---|---|---|---|
+| H14 | TsMomentumV3 v1.0.0 | `20261020-074142_TsMomentumV3` | FAIL（只差日均 CI 下界 −1.94 bp/天） | 24 幣現貨 | `forward/`（`cql-forward`） |
+| H15 | TurtleRegimeV2 v1.0.0 | `20261020-074339_TurtleRegimeV2` | FAIL（只差日均 CI 下界 −1.33 bp/天） | 24 幣現貨 | `forward/h15/`（`cql-forward-h15`） |
+| H16 | CsMomentumLsV1 v1.0.0 | `20261020-081355_CsMomentumLsV1` | FAIL（7 項 gate 錯 6 項） | 20 個 USDT-M 永續，多空中性，1 倍隔離 | `forward/h16/`（`cql-forward-h16`） |
+
+三個 bot 2026-10-21 一起事先登記：同樣的 gate、報告並列，**不能事後挑看起來最好的那個**（三個一起看就是多重比較，
+任何一個「看起來不錯」都要打折）。H16 研究上沒有 edge，放上來是當對照組，看前向資料是否和回測一樣差。
+
+以下以 H14 為例說明，H15、H16 規則相同：
 - **研究判定是 FAIL**（只差日均報酬 CI 下界，−1.94 bp/天），同一段 OOS 已經用了 19 次。
   所以這**不是** Paper 或實盤候選：`FORWARD_LOCK.json` 的 `promotion_eligible` 是 `false`，
   `scripts/check_safety.py` 擋住把 FAIL run 標成可升級，`live_readiness.py` 的 `research_verdict` gate 也會一直 FAIL。
@@ -24,15 +34,19 @@
 
 | 動作 | 做什麼 |
 |---|---|
-| `forward-start` | 安全檢查 → 第一次啟動時寫 `runtime/started_at` → `docker compose -p cql-forward up -d` → 90 秒後回報狀態 |
-| `forward-status` | 唯讀：容器狀態、最後 heartbeat、最近錯誤、log 尾端（研究工作執行中也能跑） |
-| `forward-report` | 在 EC2 跑 `scripts/live_readiness.py`，報告上傳 S3 `runs/forward-report-<時間>.tar.gz` |
-| `forward-stop` | 只停 `cql-forward` 這個 compose project |
+| `forward-start`（`strategy` = bot 名稱） | 安全檢查 → 第一次啟動時寫該 bot 的 `runtime/started_at` → `docker compose -p <project> up -d` → 90 秒後確認 RUNNING、0 次重啟 |
+| `forward-status` | 唯讀：每個 bot 的容器狀態、最後 heartbeat、最近錯誤、log 尾端，加上各容器記憶體/CPU 與 `free -m`（研究工作執行中也能跑） |
+| `forward-report` | 在 EC2 跑 `scripts/live_readiness.py`（所有 bot 並列），報告上傳 S3 `runs/forward-report-<時間>.tar.gz` |
+| `forward-stop`（`strategy` = bot 名稱） | 只停那個 bot 的 compose project |
+
+不在 `BOTS.json` 的名稱一律拒絕。三個 bot 加研究容器（1.5 GiB 上限）可能超過 t4g.medium 的 4 GiB，所以
+`download`、`pipeline`、`holdout` 在主機可用記憶體 < 1600 MB 時拒絕啟動研究容器（結束碼 75），不讓研究工作把共用主機推進 OOM。
 
 ## 升級門檻檢查
 
 ```bash
-python3 scripts/live_readiness.py --out /tmp/report   # 在 EC2 的 repo 目錄
+python3 scripts/live_readiness.py --out /tmp/report                # 在 EC2 的 repo 目錄，所有 bot
+python3 scripts/live_readiness.py --bot TurtleRegimeV2 --out /tmp/r  # 只看一個
 ```
 
 門檻在 `live/live_gates.json`（`paper_to_l1`），來自 `plans/live-trading-roadmap.md` 第 1 節：

@@ -28,3 +28,4 @@ venv/
 
 # Forward-test bot runtime state (sqlite, logs, candles) lives on EC2 only
 forward/runtime/
+forward/*/runtime/
