@@ -320,3 +320,18 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Entries cluster on market-wide crash days (IS 2020-03-13: 76 entries, 2021-05-19: 64; OOS 2025-02-03: 47, 2024-08-05: 42), so the 24 pairs act as one bet on those days.
   - Mechanism checks from the pre-registration: M1 (IS Sharpe > 0) fails; M2/M3 moot.
   - **Decision: dead end** (pre-registered: no V2 on the same OOS). Short-term reversal after hourly shocks on these 24 spot pairs is now rejected twice (H2, H18), with and without a volume condition.
+
+## 20261021-081139_LowVolLsV1 — LowVolLsV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H19 pre-registered, run once: 20 perps, daily long 4 lowest 30d vol, short 4 highest, risk-balanced 1x; OOS daily-mean CI lower above 0 at 0.15% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-081139_LowVolLsV1/summary.md](runs/20261021-081139_LowVolLsV1/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -0.00026363645638778876 not > 0.0
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: significance only, and the profit is long-side beta, not the low-volatility anomaly.** 6 of 7 gates pass: OOS 234 trades +47.8%, PF 1.33, max DD 18.7%, +44.0% under 0.15%/side stress, daily Sharpe 0.78 (IS 0.62, ratio 1.26). Only the daily-mean CI lower bound fails (−2.6 bp/day, CI [−2.6, +17.7] bp/day).
+  - Pre-registered M4 (sides) rejects the mechanism: OOS long 67 trades +483 USDT (funding −53), short 167 trades −4.5 USDT (funding +19); IS long +1,171 (funding −519), short −548. Shorting the most volatile coins earned nothing in OOS and lost in IS; the long book of the calmest coins (TRX alone +343 OOS) is a net-long market position.
+  - M2 fails: OOS top 10 trades are 158% of total profit (IS 186%). M3 fails: 180 OOS days with realized P&L (H14 had 208).
+  - The OOS edge over IS is consistent with the already-known 2023–25 BTC/large-cap outperformance that the pre-registration flagged as contamination.
+  - **Decision: dead end** (pre-registered: PASS-without-mechanism would not count either; no V2 on the same OOS). The low-volatility short leg is the part that would make this market-neutral, and it does not work on this pool.
