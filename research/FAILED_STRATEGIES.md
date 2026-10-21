@@ -413,4 +413,28 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - oos_stress_fee_profit_total: -0.8980504874 not > 0.0
   - oos_bootstrap_daily_mean_ci_lower: -0.002842054579254927 not > 0.0
   - oos_to_is_daily_sharpe_ratio: None not >= 0.3
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - Hyperopt (100 epochs, IS only) picked entry 19:00 UTC, hold 12 h (overnight in UTC, Asia morning). Even that best IS window loses: IS −68.9%, daily Sharpe −0.26 (defaults 00:00 / 6 h: −89.7%). OOS −57.8%, PF 0.90, DD 68%; −89.8% under 0.2%/side stress.
+  - Pre-registered checks: M1 FAIL (IS daily Sharpe < 0 even after hyperopt). M2 n/a (OOS is a loss). M3 PASS in a weak sense: average gross per trade 0.157% IS and 0.107% OOS, above the pool's buy-and-hold drift for 12 h (about 0.05% IS, 0.03% OOS, estimated from the Market column). So the 19:00–07:00 UTC window does carry slightly more than its share of drift, but only about 0.05–0.1% per day.
+  - That is well under the 0.2% round trip at base fees (0.4% at stress). Same lesson as H21: a real but tiny intraday effect cannot pay a daily round trip on spot.
+  - **Decision: FAIL, no V2** (pre-registered). Do not retry daily-round-trip time-of-day strategies on this pool and cost model; a gross edge under 0.2% per round trip cannot pass.
+  - Infra: first full pipeline on the research box. The first attempt (`20261021-170239_TimeOfDayV1`) was OOM-killed at the old 1.5 GiB container cap (NOT VERIFIED, no numbers); PR #80 raised the cap on the research box to 8 GiB / 2 CPU and this re-run took about 80 minutes.
+
+## 20261021-194910_TurnOfMonthV1 — TurnOfMonthV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H25 pre-registered, run once: spot 4h, hold all 24 pairs from last day of month to day 3, no tuning; OOS daily-mean CI lower above 0 at 0.2% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-194910_TurnOfMonthV1/summary.md](runs/20261021-194910_TurnOfMonthV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.33161975929000004 not > 0.0
+  - oos_profit_factor: 0.620053925024113 not >= 1.1
+  - oos_max_drawdown_account: 0.4516923683599998 not <= 0.25
+  - oos_stress_fee_profit_total: -0.36295389999 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0015707591304239517 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: -0.41848186425787137 not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - IS looked strong: +164%, PF 1.88, DD 17%, daily Sharpe 1.20, average 2.6% net per trade. OOS reversed: −33.2%, PF 0.62, DD 45%, only 6 of 24 months positive (IS: 24 of 42).
+  - Pre-registered checks: M1 PASS (IS Sharpe 1.20). M2 FAIL already in IS: the top 3 months (2021-10, 2021-06, 2022-03) are 60% of IS profit (limit 50%); OOS is a loss. M3 FAIL in OOS: the held days averaged −1.07% gross per trade while the pool rose about 51% buy-and-hold over the same period.
+  - Reading: the IS result was a few big turn-of-month rallies in the 2021–22 bull and bear swings, i.e. market beta landing on those dates, not a repeatable month-end flow. 42 IS months are too few independent events to separate the two, which the proposal flagged.
+  - **Decision: FAIL, no V2** (pre-registered). Calendar effects with one event per month cannot be validated on 2 years of OOS (24 events); do not retry turn-of-month variants (other windows, other pools) on this OOS.

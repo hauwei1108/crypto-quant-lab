@@ -1,0 +1,700 @@
+{
+  "run_id": "20261021-194910_TurnOfMonthV1",
+  "run_type": "pipeline-no-hyperopt",
+  "created_at_utc": "2026-10-21T19:49:10+00:00",
+  "verdict": "FAIL",
+  "failure_reasons": [
+    "oos_profit_total: -0.33161975929000004 not > 0.0",
+    "oos_profit_factor: 0.620053925024113 not >= 1.1",
+    "oos_max_drawdown_account: 0.4516923683599998 not <= 0.25",
+    "oos_stress_fee_profit_total: -0.36295389999 not > 0.0",
+    "oos_bootstrap_daily_mean_ci_lower: -0.0015707591304239517 not > 0.0",
+    "oos_to_is_daily_sharpe_ratio: -0.41848186425787137 not >= 0.3"
+  ],
+  "hypothesis": "H25 pre-registered, run once: spot 4h, hold all 24 pairs from last day of month to day 3, no tuning; OOS daily-mean CI lower above 0 at 0.2% per side",
+  "strategy": {
+    "name": "TurnOfMonthV1",
+    "version": "1.0.0",
+    "file": "user_data/strategies/TurnOfMonthV1.py",
+    "sha256": "b7e9e30f5aef274c3ea975dfb2deacdd0e3e23a4b8e872829a13efe365685f69"
+  },
+  "git": {
+    "commit": "df09db7a663edce5e722333adbc19d22a581cc6a",
+    "branch": "HEAD",
+    "dirty": true
+  },
+  "environment": {
+    "runner": "docker",
+    "freqtrade_version": "2026.9"
+  },
+  "data": {
+    "exchange": "binance",
+    "market": "spot",
+    "pairs": [
+      "BTC/USDT",
+      "ETH/USDT",
+      "BNB/USDT",
+      "XRP/USDT",
+      "LTC/USDT",
+      "TRX/USDT",
+      "LINK/USDT",
+      "VET/USDT",
+      "ADA/USDT",
+      "ETC/USDT",
+      "ONT/USDT",
+      "NEO/USDT",
+      "XLM/USDT",
+      "ATOM/USDT",
+      "FET/USDT",
+      "IOST/USDT",
+      "QTUM/USDT",
+      "XTZ/USDT",
+      "KAVA/USDT",
+      "WIN/USDT",
+      "ALGO/USDT",
+      "BAT/USDT",
+      "ZEC/USDT",
+      "DASH/USDT"
+    ],
+    "timeframe": "4h",
+    "splits": {
+      "in_sample": "20200101-20230701",
+      "out_of_sample": "20230701-20250701"
+    },
+    "files": [
+      {
+        "file": "BTC_USDT-4h.feather",
+        "exists": true,
+        "bytes": 472522,
+        "sha256": "66c9beb5da525ded2c175bb4481f0760545b8b99376f1b8f975aab387f8f7a02"
+      },
+      {
+        "file": "ETH_USDT-4h.feather",
+        "exists": true,
+        "bytes": 430946,
+        "sha256": "ee6c8e1dcb3e2bf6fcee2c17e3ae35354ae4ca337d72e1e16b58b4d29d071823"
+      },
+      {
+        "file": "BNB_USDT-4h.feather",
+        "exists": true,
+        "bytes": 400394,
+        "sha256": "be6e30632271e981979fed64f6fdb69eddbbe90a5fc66d9103ac2b823e3b64b4"
+      },
+      {
+        "file": "XRP_USDT-4h.feather",
+        "exists": true,
+        "bytes": 421354,
+        "sha256": "4cd548413bc9cf794939bed95b265090dba4c2a2e5dfd65b9b3d45d8d7e61052"
+      },
+      {
+        "file": "LTC_USDT-4h.feather",
+        "exists": true,
+        "bytes": 383554,
+        "sha256": "4123cb24eae96303a6fc70b5910fa8b27372f60b2a892e8781ab7a44b5862878"
+      },
+      {
+        "file": "TRX_USDT-4h.feather",
+        "exists": true,
+        "bytes": 409002,
+        "sha256": "84feef6302dd95090995c7519c5d32f7ce15780a33b669670412e3349d60b16c"
+      },
+      {
+        "file": "LINK_USDT-4h.feather",
+        "exists": true,
+        "bytes": 394090,
+        "sha256": "41a06686461d7dbb7b69267bb70ee1af18288aa27970faaf0cbfab16a4c33d8e"
+      },
+      {
+        "file": "VET_USDT-4h.feather",
+        "exists": true,
+        "bytes": 458434,
+        "sha256": "b15c058f5e37d823573575412b96e745369a1753c784b8a7afa99557968de529"
+      },
+      {
+        "file": "ADA_USDT-4h.feather",
+        "exists": true,
+        "bytes": 411754,
+        "sha256": "4c358d3f89b625c862194f9a40c31b5cd52b68160128ee1446d138bacec4861e"
+      },
+      {
+        "file": "ETC_USDT-4h.feather",
+        "exists": true,
+        "bytes": 379114,
+        "sha256": "5c87bd71da330a2f2b64691a0b1afde6b444a09dc160a251571464042dfc22db"
+      },
+      {
+        "file": "ONT_USDT-4h.feather",
+        "exists": true,
+        "bytes": 386426,
+        "sha256": "5908542a788ddf4aaced5c11499747c2211a748cd356a7dc4585154ebef58400"
+      },
+      {
+        "file": "NEO_USDT-4h.feather",
+        "exists": true,
+        "bytes": 370922,
+        "sha256": "34210d65c35e85c0dc49307789680b897915dfcdff3e7ff260b0f734e571921f"
+      },
+      {
+        "file": "XLM_USDT-4h.feather",
+        "exists": true,
+        "bytes": 390722,
+        "sha256": "e5837739be6acf2f0f49ba149204bd6114f7663b790d31e052f695761a3103b3"
+      },
+      {
+        "file": "ATOM_USDT-4h.feather",
+        "exists": true,
+        "bytes": 384914,
+        "sha256": "1943fe5b78a1e2ce26cddf38b4805d3f02b2c9f19004d567295b324a55207d6d"
+      },
+      {
+        "file": "FET_USDT-4h.feather",
+        "exists": true,
+        "bytes": 404938,
+        "sha256": "ca726e35b5b4b51a1d445eb1f5d37801f05bde5ca2adbf048d94234f4d5447cc"
+      },
+      {
+        "file": "IOST_USDT-4h.feather",
+        "exists": true,
+        "bytes": 443762,
+        "sha256": "07658fdff85834cc23f171950c3a5cf81d49e713cceeab9a5959a1f02df0ee07"
+      },
+      {
+        "file": "QTUM_USDT-4h.feather",
+        "exists": true,
+        "bytes": 364042,
+        "sha256": "adb5e039f2610f80ed5d23e7f10e0aedc57903a982d23df98eef0bf2e4758da2"
+      },
+      {
+        "file": "XTZ_USDT-4h.feather",
+        "exists": true,
+        "bytes": 386570,
+        "sha256": "2e947ddb560824667408f27e02424339f1a9493b2ad8451dff61c1b4a4565877"
+      },
+      {
+        "file": "KAVA_USDT-4h.feather",
+        "exists": true,
+        "bytes": 402010,
+        "sha256": "7162914737105d3716042a6c986d7dc50e45fefe4fcccb79d61f322b17c5735c"
+      },
+      {
+        "file": "WIN_USDT-4h.feather",
+        "exists": true,
+        "bytes": 443498,
+        "sha256": "be3892c00f8d1dd87c187d97b084a84697b20b3c442a545102c28b55870999ce"
+      },
+      {
+        "file": "ALGO_USDT-4h.feather",
+        "exists": true,
+        "bytes": 371434,
+        "sha256": "0542683ed08f6df18430309a8327b819ce48886fa7dd8208ba7ba456f59ad978"
+      },
+      {
+        "file": "BAT_USDT-4h.feather",
+        "exists": true,
+        "bytes": 365514,
+        "sha256": "2618def99d7077ff367625625c03f550170afc6a9b0577ba7cf6a59f2f7d9a07"
+      },
+      {
+        "file": "ZEC_USDT-4h.feather",
+        "exists": true,
+        "bytes": 381162,
+        "sha256": "300f3c079b4937f107ce5e50b5b0fb444d49164bf15f1959401f19f22761ec65"
+      },
+      {
+        "file": "DASH_USDT-4h.feather",
+        "exists": true,
+        "bytes": 374450,
+        "sha256": "632e5b52be5c5e6dff5511f8fcf858d871b39f80829a03b985319d64c827ccbe"
+      }
+    ]
+  },
+  "costs": {
+    "fee": 0.001,
+    "stress_fee": 0.002,
+    "note": "Binance spot taker 0.10% per side, no BNB discount. stress_fee (0.20%/side) approximates slippage + spread; no separate slippage model."
+  },
+  "hyperopt": null,
+  "params": null,
+  "stages": {
+    "is": {
+      "total_trades": 1008,
+      "profit_total": 1.6418395165300002,
+      "profit_total_abs": 1641.83951653,
+      "profit_factor": 1.8806254666185827,
+      "max_drawdown_account": 0.17330112889541674,
+      "sharpe": 3.0801374923700657,
+      "sortino": 6.279996600113088,
+      "calmar": 14.17375258364896,
+      "cagr": 0.320054595231279,
+      "winrate": 0.5525793650793651,
+      "expectancy": 1.6288090441765881,
+      "market_change": 2.7248965993697536,
+      "p_value": 1.4202713273242867e-10,
+      "backtest_start": "2020-01-01 00:00:00",
+      "backtest_end": "2023-07-01 00:00:00",
+      "backtest_days": 1277,
+      "trades_per_day": 0.79,
+      "starting_balance": 1000,
+      "exit_reasons": {
+        "exit_signal": 931,
+        "force_exit": 24,
+        "stop_loss": 53,
+        "TOTAL": 1008
+      },
+      "per_pair": {
+        "FET/USDT": {
+          "trades": 42,
+          "profit_total": 0.13941211644
+        },
+        "ATOM/USDT": {
+          "trades": 42,
+          "profit_total": 0.13564986156999997
+        },
+        "WIN/USDT": {
+          "trades": 42,
+          "profit_total": 0.13492380570999998
+        },
+        "LTC/USDT": {
+          "trades": 42,
+          "profit_total": 0.12839550753
+        },
+        "TRX/USDT": {
+          "trades": 42,
+          "profit_total": 0.12407217550999998
+        },
+        "ETH/USDT": {
+          "trades": 42,
+          "profit_total": 0.09630691318
+        },
+        "VET/USDT": {
+          "trades": 42,
+          "profit_total": 0.08704617717
+        },
+        "LINK/USDT": {
+          "trades": 42,
+          "profit_total": 0.08338117441
+        },
+        "XTZ/USDT": {
+          "trades": 42,
+          "profit_total": 0.08148115666999997
+        },
+        "KAVA/USDT": {
+          "trades": 42,
+          "profit_total": 0.08112805674
+        },
+        "QTUM/USDT": {
+          "trades": 42,
+          "profit_total": 0.0717024543
+        },
+        "BNB/USDT": {
+          "trades": 42,
+          "profit_total": 0.06751063531
+        },
+        "NEO/USDT": {
+          "trades": 42,
+          "profit_total": 0.06492568547
+        },
+        "XLM/USDT": {
+          "trades": 42,
+          "profit_total": 0.05249875166
+        },
+        "BAT/USDT": {
+          "trades": 42,
+          "profit_total": 0.0505346717
+        },
+        "ONT/USDT": {
+          "trades": 42,
+          "profit_total": 0.0400806089
+        },
+        "ALGO/USDT": {
+          "trades": 42,
+          "profit_total": 0.03938668819999999
+        },
+        "ADA/USDT": {
+          "trades": 42,
+          "profit_total": 0.036664995080000005
+        },
+        "IOST/USDT": {
+          "trades": 42,
+          "profit_total": 0.036534211579999996
+        },
+        "ETC/USDT": {
+          "trades": 42,
+          "profit_total": 0.032948447599999986
+        },
+        "DASH/USDT": {
+          "trades": 42,
+          "profit_total": 0.03091325414
+        },
+        "ZEC/USDT": {
+          "trades": 42,
+          "profit_total": 0.015843019900000005
+        },
+        "XRP/USDT": {
+          "trades": 42,
+          "profit_total": 0.0075031748200000015
+        },
+        "BTC/USDT": {
+          "trades": 42,
+          "profit_total": 0.002995972939999997
+        }
+      },
+      "sharpe_daily": 1.1952205998401493,
+      "result_file": "backtest-result-2026-10-21_19-49-26.zip",
+      "result_sha256": "7cf072b5f73464fe86a88018d344f4a795667181ae9c3a927f43ecc1922fe05b",
+      "timerange": "20200101-20230701",
+      "fee": 0.001
+    },
+    "oos": {
+      "total_trades": 576,
+      "profit_total": -0.33161975929000004,
+      "profit_total_abs": -331.61975929000005,
+      "profit_factor": 0.620053925024113,
+      "max_drawdown_account": 0.4516923683599998,
+      "sharpe": -2.457680962975678,
+      "sortino": -4.721149524184903,
+      "calmar": -1.918786711302653,
+      "cagr": -0.1822294167805597,
+      "winrate": 0.3454861111111111,
+      "expectancy": -0.5757287487673611,
+      "market_change": 0.5072159638750227,
+      "p_value": 0.00010133096536281428,
+      "backtest_start": "2023-07-01 00:00:00",
+      "backtest_end": "2025-07-01 00:00:00",
+      "backtest_days": 731,
+      "trades_per_day": 0.79,
+      "starting_balance": 1000,
+      "exit_reasons": {
+        "exit_signal": 472,
+        "force_exit": 24,
+        "stop_loss": 80,
+        "TOTAL": 576
+      },
+      "per_pair": {
+        "TRX/USDT": {
+          "trades": 24,
+          "profit_total": 0.021233472090000004
+        },
+        "ADA/USDT": {
+          "trades": 24,
+          "profit_total": 0.001624582140000001
+        },
+        "XRP/USDT": {
+          "trades": 24,
+          "profit_total": -0.0032626011300000003
+        },
+        "WIN/USDT": {
+          "trades": 24,
+          "profit_total": -0.00423193156
+        },
+        "DASH/USDT": {
+          "trades": 24,
+          "profit_total": -0.004867099050000002
+        },
+        "BTC/USDT": {
+          "trades": 24,
+          "profit_total": -0.00751951496
+        },
+        "ZEC/USDT": {
+          "trades": 24,
+          "profit_total": -0.0094603525
+        },
+        "ALGO/USDT": {
+          "trades": 24,
+          "profit_total": -0.011202833399999999
+        },
+        "NEO/USDT": {
+          "trades": 24,
+          "profit_total": -0.011799036899999999
+        },
+        "ONT/USDT": {
+          "trades": 24,
+          "profit_total": -0.0138998967
+        },
+        "LINK/USDT": {
+          "trades": 24,
+          "profit_total": -0.01478690975
+        },
+        "XLM/USDT": {
+          "trades": 24,
+          "profit_total": -0.0161470319
+        },
+        "LTC/USDT": {
+          "trades": 24,
+          "profit_total": -0.01691247114
+        },
+        "KAVA/USDT": {
+          "trades": 24,
+          "profit_total": -0.017759992310000004
+        },
+        "XTZ/USDT": {
+          "trades": 24,
+          "profit_total": -0.017883758
+        },
+        "BNB/USDT": {
+          "trades": 24,
+          "profit_total": -0.01808118076
+        },
+        "FET/USDT": {
+          "trades": 24,
+          "profit_total": -0.018792080160000002
+        },
+        "VET/USDT": {
+          "trades": 24,
+          "profit_total": -0.01919473172
+        },
+        "ETH/USDT": {
+          "trades": 24,
+          "profit_total": -0.01942092633
+        },
+        "ETC/USDT": {
+          "trades": 24,
+          "profit_total": -0.020015578399999998
+        },
+        "QTUM/USDT": {
+          "trades": 24,
+          "profit_total": -0.023802103900000003
+        },
+        "IOST/USDT": {
+          "trades": 24,
+          "profit_total": -0.026417752899999997
+        },
+        "BAT/USDT": {
+          "trades": 24,
+          "profit_total": -0.029311078900000002
+        },
+        "ATOM/USDT": {
+          "trades": 24,
+          "profit_total": -0.029708951150000003
+        }
+      },
+      "sharpe_daily": -0.5001781448205169,
+      "result_file": "backtest-result-2026-10-21_19-49-38.zip",
+      "result_sha256": "d997fb8ae8beea4878aed8731f99f2d577c98471d51666d8048be2366b6513e4",
+      "timerange": "20230701-20250701",
+      "fee": 0.001
+    },
+    "oos_stress": {
+      "total_trades": 576,
+      "profit_total": -0.36295389999,
+      "profit_total_abs": -362.95389998999997,
+      "profit_factor": 0.5864511162948834,
+      "max_drawdown_account": 0.46918781095000006,
+      "sharpe": -2.760082058884537,
+      "sortino": -5.237143726506363,
+      "calmar": -2.02177955999764,
+      "cagr": -0.201602117017734,
+      "winrate": 0.328125,
+      "expectancy": -0.6301282985937497,
+      "market_change": 0.5072159638750227,
+      "p_value": 1.3108084226599459e-05,
+      "backtest_start": "2023-07-01 00:00:00",
+      "backtest_end": "2025-07-01 00:00:00",
+      "backtest_days": 731,
+      "trades_per_day": 0.79,
+      "starting_balance": 1000,
+      "exit_reasons": {
+        "exit_signal": 472,
+        "force_exit": 24,
+        "stop_loss": 80,
+        "TOTAL": 576
+      },
+      "per_pair": {
+        "TRX/USDT": {
+          "trades": 24,
+          "profit_total": 0.01897789201
+        },
+        "ADA/USDT": {
+          "trades": 24,
+          "profit_total": -0.00015787249999999985
+        },
+        "XRP/USDT": {
+          "trades": 24,
+          "profit_total": -0.00491440026
+        },
+        "WIN/USDT": {
+          "trades": 24,
+          "profit_total": -0.005652870759999999
+        },
+        "DASH/USDT": {
+          "trades": 24,
+          "profit_total": -0.006422967019999999
+        },
+        "BTC/USDT": {
+          "trades": 24,
+          "profit_total": -0.00890532984
+        },
+        "ZEC/USDT": {
+          "trades": 24,
+          "profit_total": -0.010968013720000001
+        },
+        "ALGO/USDT": {
+          "trades": 24,
+          "profit_total": -0.012572321399999998
+        },
+        "NEO/USDT": {
+          "trades": 24,
+          "profit_total": -0.012925164799999998
+        },
+        "ONT/USDT": {
+          "trades": 24,
+          "profit_total": -0.015155307600000001
+        },
+        "LINK/USDT": {
+          "trades": 24,
+          "profit_total": -0.015980005600000003
+        },
+        "XLM/USDT": {
+          "trades": 24,
+          "profit_total": -0.017496741200000002
+        },
+        "LTC/USDT": {
+          "trades": 24,
+          "profit_total": -0.01819124616
+        },
+        "BNB/USDT": {
+          "trades": 24,
+          "profit_total": -0.019054348659999998
+        },
+        "XTZ/USDT": {
+          "trades": 24,
+          "profit_total": -0.01907639968
+        },
+        "KAVA/USDT": {
+          "trades": 24,
+          "profit_total": -0.01910145694
+        },
+        "FET/USDT": {
+          "trades": 24,
+          "profit_total": -0.019806436280000003
+        },
+        "ETH/USDT": {
+          "trades": 24,
+          "profit_total": -0.020507293189999998
+        },
+        "VET/USDT": {
+          "trades": 24,
+          "profit_total": -0.02053477904
+        },
+        "ETC/USDT": {
+          "trades": 24,
+          "profit_total": -0.021233336000000002
+        },
+        "QTUM/USDT": {
+          "trades": 24,
+          "profit_total": -0.024862868599999997
+        },
+        "IOST/USDT": {
+          "trades": 24,
+          "profit_total": -0.027466816849999996
+        },
+        "BAT/USDT": {
+          "trades": 24,
+          "profit_total": -0.030238072799999998
+        },
+        "ATOM/USDT": {
+          "trades": 24,
+          "profit_total": -0.0307077431
+        }
+      },
+      "sharpe_daily": -0.5773172253447026,
+      "result_file": "backtest-result-2026-10-21_19-49-51.zip",
+      "result_sha256": "60aad586bb106b1ab3c3f8723e0fc9b9d0d8601bd59d984931157ad35963964f",
+      "timerange": "20230701-20250701",
+      "fee": 0.002
+    }
+  },
+  "validation": {
+    "gates": [
+      {
+        "gate": "oos_min_trades",
+        "value": 576,
+        "op": ">=",
+        "threshold": 30,
+        "passed": true
+      },
+      {
+        "gate": "oos_profit_total",
+        "value": -0.33161975929000004,
+        "op": ">",
+        "threshold": 0.0,
+        "passed": false
+      },
+      {
+        "gate": "oos_profit_factor",
+        "value": 0.620053925024113,
+        "op": ">=",
+        "threshold": 1.1,
+        "passed": false
+      },
+      {
+        "gate": "oos_max_drawdown_account",
+        "value": 0.4516923683599998,
+        "op": "<=",
+        "threshold": 0.25,
+        "passed": false
+      },
+      {
+        "gate": "oos_stress_fee_profit_total",
+        "value": -0.36295389999,
+        "op": ">",
+        "threshold": 0.0,
+        "passed": false
+      },
+      {
+        "gate": "oos_bootstrap_daily_mean_ci_lower",
+        "value": -0.0015707591304239517,
+        "op": ">",
+        "threshold": 0.0,
+        "passed": false
+      },
+      {
+        "gate": "oos_to_is_daily_sharpe_ratio",
+        "value": -0.41848186425787137,
+        "op": ">=",
+        "threshold": 0.3,
+        "passed": false
+      }
+    ],
+    "bootstrap_daily_mean_ci95": [
+      -0.0015707591304239517,
+      0.000923458007876067
+    ],
+    "legacy": {
+      "verdict": "FAIL",
+      "gates": [
+        {
+          "gate": "oos_bootstrap_mean_trade_ci_lower",
+          "value": -0.02247082908441748,
+          "op": ">",
+          "threshold": 0.0,
+          "passed": false
+        },
+        {
+          "gate": "oos_to_is_sharpe_ratio",
+          "value": -0.7979127454744147,
+          "op": ">=",
+          "threshold": 0.3,
+          "passed": false
+        }
+      ],
+      "bootstrap_mean_trade_ci95": [
+        -0.02247082908441748,
+        -0.002107036488523108
+      ]
+    },
+    "gates_config": {
+      "_comment": "Out-of-sample gates. A run is PASS only if every gate passes. Loosening a gate must be justified in research/MEMORY.md. Since 2026-10-20 oos_bootstrap_mean_ci_lower applies to the mean DAILY return of the realized equity curve (stationary block bootstrap, mean block bootstrap_mean_block_days) and oos_to_is_sharpe_min_ratio to the annualized daily Sharpe; the per-trade versions are kept as legacy comparisons.",
+      "oos_min_trades": 30,
+      "oos_min_profit_total": 0.0,
+      "oos_min_profit_factor": 1.1,
+      "oos_max_drawdown_account": 0.25,
+      "oos_stress_min_profit_total": 0.0,
+      "oos_bootstrap_mean_ci_lower": 0.0,
+      "oos_to_is_sharpe_min_ratio": 0.3,
+      "bootstrap_samples": 10000,
+      "bootstrap_seed": 42,
+      "bootstrap_mean_block_days": 10
+    }
+  }
+}
