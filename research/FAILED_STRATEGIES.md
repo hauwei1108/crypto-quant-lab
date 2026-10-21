@@ -399,3 +399,18 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Trade count fell from 1,557 IS to 489 OOS: 4% coin-specific hours were common in 2020–22 and rarer after. The fade worked in the calmer 2023–25 market and not in the wilder one; nothing in the rule tells the two apart in advance.
   - OOS profit spread over many pairs (ONT +43, ZEC +32, QTUM +27 … NEO −58, TRX −28), so it is not one coin.
   - **Decision: FAIL, no V2 on this OOS** (pre-registered). The IS loss means the effect is not established; a regime-conditioned version would be fitted to this OOS. If revisited, only as a fresh pre-registration judged on data after 2026-10-01 (forward), never on this OOS.
+
+## 20261021-174409_TimeOfDayV1 — TimeOfDayV1 v1.0.0
+
+- Verdict: FAIL (pipeline)
+- Hypothesis: H24 pre-registered, run once: spot 1h, hold all 24 pairs in one UTC window picked by IS hyperopt only; OOS daily-mean CI lower above 0 at 0.2% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-174409_TimeOfDayV1/summary.md](runs/20261021-174409_TimeOfDayV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.5779362370500001 not > 0.0
+  - oos_profit_factor: 0.8975286665096599 not >= 1.1
+  - oos_max_drawdown_account: 0.6768418654104982 not <= 0.25
+  - oos_stress_fee_profit_total: -0.8980504874 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.002842054579254927 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry): _pending_

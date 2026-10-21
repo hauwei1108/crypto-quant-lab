@@ -1,0 +1,28 @@
+{
+  "strategy_name": "TimeOfDayV1",
+  "params": {
+    "roi": {
+      "0": 100
+    },
+    "stoploss": {
+      "stoploss": -0.1
+    },
+    "trailing": {
+      "trailing_stop": false,
+      "trailing_stop_positive": null,
+      "trailing_stop_positive_offset": 0.0,
+      "trailing_only_offset_is_reached": false
+    },
+    "max_open_trades": {
+      "max_open_trades": 24
+    },
+    "buy": {
+      "entry_hour": 19
+    },
+    "sell": {
+      "hold_hours": 12
+    }
+  },
+  "ft_stratparam_v": 1,
+  "export_time": "2026-10-21 19:01:51.005829+00:00"
+}
