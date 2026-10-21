@@ -1,6 +1,8 @@
 # 部署規格：GitHub Actions → AWS OIDC → SSM → EC2
 
-> **狀態：workflow 已放進 `.github/workflows/`，AWS 端尚未部署。**
+> **2026-10-21 更新：拆成兩台（第 12 步）。** 實盤機 i-0505322df6b72ab44 只跑 forward / 實盤 bot；研究機另開（`cloudformation/cql-research-box.yaml`）。
+>
+> **原始狀態說明：workflow 已放進 `.github/workflows/`，AWS 端尚未部署。**
 > `research-on-ec2` workflow 已在 repo 中，但 AWS 資源、角色、SSM 文件、S3 bucket 與 GitHub environment 都還沒建立；
 > 在完成第 4 節之前，手動觸發只會在 preflight 步驟失敗（不會呼叫 AWS）。
 > 下面所有 AWS 項目，在人類用自己的 AWS 權限實際執行之前，一律視為 **NOT VERIFIED**。
@@ -13,7 +15,8 @@
 | Instance | i-0505322df6b72ab44，t4g.medium（4 GiB），Amazon Linux 2023 arm64 |
 | Docker / Compose | 已安裝 / v2.40.3 |
 | Paper Trading + FreqUI | `/opt/freqtrade`（webserver 模式，`dry_run: true`）；FreqUI 經 Cloudflare Tunnel + Access 對外 |
-| 共用者 | AI Quant Lab（**不得修改或停止**） |
+| 共用者 | AI Quant Lab（2026-10-21 人類宣告棄用，由人類自己停止與刪除；本專案流程仍不碰） |
+| 研究機（第 12 步） | `cql-research-box` stack，t3.xlarge（16 GiB，x86_64），Amazon Linux 2023，平常關機 |
 
 ## 2. EC2 上的隔離設計
 
@@ -46,11 +49,13 @@ workflow_dispatch（只限 main 分支；GitHub Environment "aws-research"，需
   └─ OIDC token  sub = repo:hauwei1108@56538181/crypto-quant-lab@1425305902:environment:aws-research
                  （GitHub 新格式，含 owner/repo 數字 id；舊格式 repo:hauwei1108/crypto-quant-lab:environment:aws-research 也接受）
       └─ sts:AssumeRoleWithWebIdentity → IAM 角色 cql-github-research（最長 6 小時，配合 SSM 的 6 小時上限）
-          ├─ ssm:SendCommand   只能用文件 CQL-Research，只能對 instance i-0505322df6b72ab44
+          ├─ ssm:SendCommand   只能用文件 CQL-Research，只能對實盤機 i-0505322df6b72ab44 與研究機（ResearchInstanceId）
+          ├─ ec2:StartInstances 只能開研究機那一台（它閒置會自己關機）；Describe* 唯讀
           ├─ ssm:GetCommandInvocation / List*（唯讀）
           ├─ s3:GetObject      artifacts bucket 的 runs/*、ssm-output/*
           └─ 明確 Deny：AWS-* 文件（AWS-RunShellScript 等）、Start/ResumeSession、
-                         Automation、Create/UpdateDocument、PutParameter、ec2:*、iam:*
+                         Automation、Create/UpdateDocument、PutParameter、ec2 的 Run/Stop/Terminate/Modify/Create/Delete 等、
+                         開研究機以外的 instance、iam:*、/cql-live/* 金鑰
 CQL-Research 文件（Command，schema 2.2）
   └─ action ∈ {status, sync, download, pipeline, holdout, rescore, self-update, forward-start, forward-stop, forward-status, forward-report}；gitSha ^[0-9a-f]{40}$；
      strategy ^[A-Z][A-Za-z0-9]{2,63}$；sourceRun `none` 或 run id；epochs ^[1-9][0-9]{0,3}$；hypothesis 限安全 ASCII 字元
@@ -140,6 +145,16 @@ CQL-Research 文件（Command，schema 2.2）
    - 撤銷：以 `CreateClaudeUser=false` 更新 stack（同時刪除 user 與執行角色），或停用 access key。
 
 11. **`holdout` 動作（2026-10-20 加入）：** SSM 文件加了 `holdout` 動作與 `sourceRun` 參數（pattern 限 `none` 或 run id）。入口腳本執行 `research.py holdout <sourceRun> --confirm-holdout`：策略檔 sha256、交易對、成本必須和來源 run 相同，只換成 holdout 區間（基本與壓力手續費各一次），用同樣 7 個 gate 打分，紀錄上傳 S3 `runs/<run_id>.tar.gz`。任何 holdout 結果存在後，`holdout` 與 `backtest --split holdout` 都會拒絕再跑。使用前要有已 merge 的事先登記（`research/proposals/`），結果寫入 `research/MEMORY.md` 第 6 節（CLAUDE.md 規則 9）。
+
+12. **研究機（2026-10-21 經擁有者在 thread 選項卡同意）：** 研究與實盤分開，實盤 bot 不會被回測搶記憶體，研究也不必再停 bot。
+   - 主控台 CloudFormation → Create stack → 上傳 `cloudformation/cql-research-box.yaml`，stack 名稱 `cql-research-box`，參數沿用預設（Capabilities 勾選 IAM，含具名資源）。它建立：無 inbound 的 security group、角色與 instance profile `cql-research-box`（SSM 代理＋上傳 `runs/*`、`ssm-output/*`，明確 Deny `/cql-live/*`）、instance（IMDSv2、40 GiB 加密 gp3、`shutdown` 只會停止不會刪除）。用預設 VPC。
+   - 開機時自動裝 Docker / Compose，產生**唯讀** deploy key，把**公鑰**上傳到 `runs/research-box-deploy-key.pub`。人類把它加到 GitHub → repo → Settings → Deploy keys（不勾寫入）。之後一分鐘內自動 clone、安裝入口腳本、寫入 `etc/role=research`；每次開機最多等 2 小時，沒有 deploy key 就自己關機。
+   - 更新 `cql-research-access` stack：參數 `ResearchInstanceId` 填研究機 stack 的輸出值（其他參數沿用）。GitHub environment `aws-research` 加變數 `CQL_RESEARCH_INSTANCE_ID`。
+   - 之後 workflow 的 `host=auto` 會把 `download`、`pipeline`、`holdout` 送到研究機：先 `ec2:StartInstances`、等 SSM 上線再送指令。入口腳本每個工作開始時取消關機計時，結束後重設 60 分鐘，閒置就自己關機。`rescore` 讀的是實盤機上保留的回測檔，仍在實盤機跑。
+   - 研究機第一次要先跑 `download`（`host=research`）。驗證過後，人類在實盤機執行 `echo live | sudo tee /opt/crypto-quant-lab/etc/role`，入口腳本從此拒絕在實盤機跑 `download`、`pipeline`、`holdout`。
+   - 注意：stack 每次更新會重新解析最新 AMI，AMI 有新版就會**換掉整台研究機**（資料重新下載、deploy key 要重加）。研究機可以丟，所以接受；不想要就把 `ImageId` 參數改成固定的 `ami-...`。
+   - 費用（AWS 公開價目，ap-east-2 Linux 按需）：t3.xlarge 每小時 0.1958 美元，只在開機時收；硬碟與開機時的公網 IPv4 另計（NOT VERIFIED）。
+   - 撤銷：刪除 `cql-research-box` stack，`ResearchInstanceId` 改回空白、刪掉 GitHub 變數；實盤機的 `etc/role` 刪掉就恢復成一台全包。
 
 **回滾：** 先執行 `forward-stop`，再刪除 CloudFormation stack（S3 bucket 會保留），再刪除 `/opt/crypto-quant-lab`。這兩個動作都不會影響 `/opt/freqtrade` 或 AI Quant Lab。
 

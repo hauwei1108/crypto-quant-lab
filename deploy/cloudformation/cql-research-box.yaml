@@ -1,0 +1,208 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  crypto-quant-lab research box (owner-approved 2026-10-21, project thread
+  "實盤機與研究機拆分"). A dedicated x86 instance that only runs research
+  containers and stops itself when idle. No inbound ports, no SSH key, no
+  exchange keys; reached only through the CQL-Research SSM document. The live /
+  forward-test bots stay on the existing instance. Deployed by the owner in the
+  console as its own stack (cql-research-box), separate from cql-research-access.
+
+Parameters:
+  ArtifactsBucketName:
+    Type: String
+    Default: cql-research-artifacts-681311246911-ap-east-2
+    AllowedPattern: "^cql-research-artifacts-[0-9]{12}-[a-z0-9-]+$"
+    Description: Output ArtifactsBucketName of stack cql-research-access.
+  InstanceType:
+    Type: String
+    Default: t3.xlarge
+    AllowedValues: [t3.large, t3.xlarge, m7i.xlarge, r7i.large]
+    Description: x86_64 only (FreqAI / ML wheels). t3.xlarge = 4 vCPU, 16 GiB.
+  VolumeSizeGiB:
+    Type: Number
+    Default: 40
+    MinValue: 20
+    MaxValue: 200
+  # Resolved on every stack update. A newer AMI replaces the instance (disk and
+  # deploy key are recreated; market data is downloaded again). Research only,
+  # so that is acceptable; pin an ami-... id here to avoid it.
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+  ResearchBoxSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      # Default VPC; no ingress rules, default allow-all egress (GitHub, Docker Hub, Binance).
+      GroupDescription: cql research box - no inbound, outbound only
+      Tags:
+        - Key: Name
+          Value: cql-research-box
+
+  ResearchBoxRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: cql-research-box
+      Description: crypto-quant-lab research box - SSM agent + upload research records.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: cql-research-box-artifacts
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource:
+                  - !Sub arn:${AWS::Partition}:s3:::${ArtifactsBucketName}/runs/*
+                  - !Sub arn:${AWS::Partition}:s3:::${ArtifactsBucketName}/ssm-output/*
+              # Same rule as every automation identity: never the live keys.
+              - Sid: NeverLiveSecrets
+                Effect: Deny
+                Action: ssm:*Parameter*
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/cql-live
+                  - !Sub arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/cql-live/*
+
+  ResearchBoxProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: cql-research-box
+      Roles:
+        - !Ref ResearchBoxRole
+
+  ResearchBoxLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+
+  ResearchBox:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref ResearchBoxProfile
+      # `shutdown -h` (idle timer in cql-ssm-entry) stops, never terminates.
+      InstanceInitiatedShutdownBehavior: stop
+      LaunchTemplate:
+        LaunchTemplateId: !Ref ResearchBoxLaunchTemplate
+        Version: !GetAtt ResearchBoxLaunchTemplate.LatestVersionNumber
+      SecurityGroupIds:
+        - !GetAtt ResearchBoxSecurityGroup.GroupId
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: !Ref VolumeSizeGiB
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - Key: Name
+          Value: cql-research-box
+      # First boot only. Installs Docker + Compose, creates a read-only deploy
+      # key and uploads its PUBLIC half to s3://<bucket>/runs/research-box-deploy-key.pub
+      # (Claude reads it; the owner adds it under GitHub -> Deploy keys). A
+      # systemd unit then retries the clone every minute (2 h per boot), installs
+      # the entry script from origin/main, marks the host as role=research and arms
+      # the idle stop. Nothing secret is created or uploaded here.
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          BUCKET=${ArtifactsBucketName}
+          BASE=/opt/crypto-quant-lab
+          COMPOSE_VERSION=v2.40.3
+
+          dnf install -y docker git python3
+          systemctl enable --now docker
+          usermod -aG docker ec2-user
+
+          mkdir -p /usr/local/lib/docker/cli-plugins
+          cd /tmp
+          curl -fsSLO "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-x86_64"
+          curl -fsSLO "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-x86_64.sha256"
+          sha256sum -c docker-compose-linux-x86_64.sha256
+          install -m 0755 docker-compose-linux-x86_64 /usr/local/lib/docker/cli-plugins/docker-compose
+
+          mkdir -p $BASE/bin $BASE/etc $BASE/results
+          chown ec2-user: $BASE $BASE/results
+          echo "$BUCKET" > $BASE/etc/artifacts-bucket
+
+          # GitHub's published ed25519 host key (docs: "GitHub's SSH key fingerprints").
+          install -d -m 700 -o ec2-user -g ec2-user /home/ec2-user/.ssh
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" \
+            > /home/ec2-user/.ssh/known_hosts
+          chown ec2-user: /home/ec2-user/.ssh/known_hosts
+          runuser -u ec2-user -- ssh-keygen -t ed25519 -N '' -C cql-research-box -f /home/ec2-user/.ssh/cql_deploy
+          aws s3 cp --only-show-errors /home/ec2-user/.ssh/cql_deploy.pub "s3://$BUCKET/runs/research-box-deploy-key.pub"
+
+          # Every later boot: stop again after 60 idle minutes unless a research
+          # job arrives (cql-ssm-entry cancels and re-arms the timer per job).
+          cat > /etc/systemd/system/cql-idle-stop.service <<'UNIT'
+          [Unit]
+          Description=crypto-quant-lab research box: stop after 60 idle minutes
+          After=multi-user.target
+          ConditionPathExists=/opt/crypto-quant-lab/etc/role
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/sbin/shutdown -h +60 "cql research box idle"
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+          systemctl daemon-reload
+          systemctl enable cql-idle-stop.service
+
+          # Until the repo is cloned (owner has to add the deploy key first), retry
+          # every minute; give up after 2 h and stop the instance so it never idles
+          # for long. Runs again on every boot until the clone succeeds.
+          cat > $BASE/bin/bootstrap-clone <<'SH'
+          #!/bin/bash
+          set -u
+          BASE=/opt/crypto-quant-lab
+          for _ in $(seq 120); do
+            if runuser -u ec2-user -- env GIT_SSH_COMMAND='ssh -i /home/ec2-user/.ssh/cql_deploy' \
+                git clone --quiet git@github.com:hauwei1108/crypto-quant-lab.git $BASE/repo; then
+              runuser -u ec2-user -- git -C $BASE/repo config core.sshCommand 'ssh -i /home/ec2-user/.ssh/cql_deploy'
+              install -o root -g root -m 0755 $BASE/repo/deploy/ec2/cql-ssm-entry.sh $BASE/bin/cql-ssm-entry
+              echo research > $BASE/etc/role
+              /usr/sbin/shutdown -h +60 "cql research box idle"
+              exit 0
+            fi
+            rm -rf $BASE/repo
+            sleep 60
+          done
+          /usr/sbin/shutdown -h now "cql research box: deploy key not added yet"
+          SH
+          chmod 0755 $BASE/bin/bootstrap-clone
+          cat > /etc/systemd/system/cql-bootstrap-clone.service <<'UNIT'
+          [Unit]
+          Description=crypto-quant-lab research box: clone the repo once the deploy key is added
+          After=network-online.target
+          Wants=network-online.target
+          ConditionPathExists=!/opt/crypto-quant-lab/repo
+          [Service]
+          Type=simple
+          ExecStart=/opt/crypto-quant-lab/bin/bootstrap-clone
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+          systemctl daemon-reload
+          systemctl enable --now --no-block cql-bootstrap-clone.service
+
+Outputs:
+  ResearchInstanceId:
+    Description: >-
+      Set as parameter ResearchInstanceId of stack cql-research-access and as
+      GitHub environment variable CQL_RESEARCH_INSTANCE_ID (aws-research).
+    Value: !Ref ResearchBox
