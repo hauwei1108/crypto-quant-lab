@@ -6,7 +6,7 @@
     "sha256": "6404dcb052a23c42e650c927a6bc2bdfe22eb96524f885afaa7c4a86e15c38e0",
     "params": "defaults (no hyperopt), identical to the source run",
     "config": "forward/h16/config.forward.json",
-    "config_sha256": "818386fe6c8eb9fb2103e9570c9ed1bdb14f24cdff8abe7656fc1ebebd15bfa7",
+    "config_sha256": "5fcfdbdde636de256772a239f086ad55735345fc71d810a352c11690149d4091",
     "db_file": "tradesv3.forward.sqlite",
     "source_run_id": "20261020-081355_CsMomentumLsV1",
     "hypothesis": "H16",

@@ -65,15 +65,55 @@ vals = [bot["project"], bot["compose"], bot["runtime"]]
 assert re.fullmatch(r"cql-forward[a-z0-9-]*", vals[0])
 assert all(re.fullmatch(r"[A-Za-z0-9._/-]+", v) and ".." not in v for v in vals[1:])
 assert vals[2].startswith("forward/")
-print(" ".join(vals))' "$REPO/forward/BOTS.json" "$1") || { echo "unknown forward bot $1 (see forward/BOTS.json)"; exit 64; }
-  read -r FWD_PROJECT FWD_COMPOSE_FILE FWD_RUNTIME_REL <<< "$fields"
+port = bot.get("ui_port", 0)
+assert isinstance(port, int) and (port == 0 or 1024 < port < 65536)
+print(" ".join(vals + [str(port)]))' "$REPO/forward/BOTS.json" "$1") || { echo "unknown forward bot $1 (see forward/BOTS.json)"; exit 64; }
+  read -r FWD_PROJECT FWD_COMPOSE_FILE FWD_RUNTIME_REL FWD_UI_PORT <<< "$fields"
   FWD_COMPOSE=(docker compose -p "$FWD_PROJECT" -f "$REPO/$FWD_COMPOSE_FILE")
   FWD_RUNTIME=$REPO/$FWD_RUNTIME_REL
+}
+
+# FreqUI/API of the forward bots (127.0.0.1 only, reached through Cloudflare
+# Tunnel + Access). Password, JWT secret and ws token are generated here once,
+# kept only in this mode-600 file (gitignored) and, for the owner to log in, in
+# the private artifacts bucket. They are never printed to SSM output.
+API_ENV=$REPO/forward/runtime/api.env
+
+ensure_api_env() {
+  [[ -s $API_ENV ]] && return 0
+  as_user mkdir -p "$(dirname "$API_ENV")"
+  local pw
+  pw=cql$(python3 -c 'import secrets; print(secrets.token_hex(12))')
+  # Upload the login first: if that fails, no env file is written and the next
+  # forward-start generates a fresh one, so the owner never ends up locked out.
+  if [[ -n $BUCKET ]]; then
+    printf 'FreqUI login for the cql-forward dry-run bots (H14 8082, H15 8083, H16 8084)\nusername: cql-forward\npassword: %s\n' "$pw" \
+      | aws s3 cp --only-show-errors - "s3://$BUCKET/runs/forward-ui-login.txt"
+    echo "API login uploaded to s3://$BUCKET/runs/forward-ui-login.txt (password not printed)"
+  fi
+  (
+    umask 077
+    printf 'FREQTRADE__API_SERVER__PASSWORD=%s\nFREQTRADE__API_SERVER__JWT_SECRET_KEY=cql%s\nFREQTRADE__API_SERVER__WS_TOKEN=cql%s\n' \
+      "$pw" "$(python3 -c 'import secrets; print(secrets.token_hex(32))')" \
+      "$(python3 -c 'import secrets; print(secrets.token_hex(16))')" > "$API_ENV"
+  )
+  chown "$RUN_USER" "$API_ENV"
+  chmod 600 "$API_ENV"
+}
+
+api_ping() {
+  [[ $FWD_UI_PORT != 0 ]] || return 0
+  if curl -fsS --max-time 5 "http://127.0.0.1:$FWD_UI_PORT/api/v1/ping" > /dev/null 2>&1; then
+    echo "api 127.0.0.1:$FWD_UI_PORT ping: ok"
+  else
+    echo "api 127.0.0.1:$FWD_UI_PORT ping: FAILED"
+  fi
 }
 
 forward_status() {
   echo "=== $1 ($FWD_PROJECT) ==="
   as_user "${FWD_COMPOSE[@]}" ps --all
+  api_ping
   if [[ -f $FWD_RUNTIME/started_at ]]; then echo "started_at $(cat "$FWD_RUNTIME/started_at")"; fi
   if [[ -f $FWD_RUNTIME/logs/freqtrade.log ]]; then
     echo "--- last heartbeat / errors ---"
@@ -174,6 +214,16 @@ case $ACTION in
       as_user rm -f "$FWD_RUNTIME/started_at"
     fi
     [[ -f $FWD_RUNTIME/started_at ]] || as_user sh -c "date -u +%Y-%m-%dT%H:%M:%SZ > '$FWD_RUNTIME/started_at'"
+    if [[ $FWD_UI_PORT != 0 ]]; then
+      ensure_api_env
+      # Refuse a port someone else (AI Quant Lab, /opt/freqtrade) already listens on,
+      # before --force-recreate takes the running bot down.
+      if ss -ltnH "sport = :$FWD_UI_PORT" | grep -q . \
+        && ! docker port "$FWD_PROJECT-freqtrade-1" 2>/dev/null | grep -q ":$FWD_UI_PORT\$"; then
+        echo "port 127.0.0.1:$FWD_UI_PORT is already in use by another service - refused"
+        exit 1
+      fi
+    fi
     as_user "${FWD_COMPOSE[@]}" pull --quiet
     as_user "${FWD_COMPOSE[@]}" up -d --force-recreate
     sleep 90

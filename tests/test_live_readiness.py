@@ -21,6 +21,9 @@ def repo(tmp_path):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO_ROOT / rel, tmp_path / rel)
     shutil.copytree(REPO_ROOT / "live", tmp_path / "live")
+    shutil.copy(REPO_ROOT / "docker-compose.forward.yml", tmp_path)
+    registry = json.loads((REPO_ROOT / "forward" / "BOTS.json").read_text())
+    (tmp_path / "forward" / "BOTS.json").write_text(json.dumps({"TsMomentumV3": registry["TsMomentumV3"]}))
     run = f"research/runs/{LOCK['source_run_id']}"
     shutil.copytree(REPO_ROOT / run, tmp_path / run)
     (tmp_path / "forward" / "runtime" / "logs").mkdir(parents=True)
@@ -142,7 +145,7 @@ def test_forward_freeze_matches_source_run():
     assert LOCK["research_verdict"] == run["verdict"] and not LOCK["promotion_eligible"]
     fwd = json.loads((REPO_ROOT / "forward" / "config.forward.json").read_text())
     research = json.loads((REPO_ROOT / "user_data" / "config.research.json").read_text())
-    assert fwd["dry_run"] is True and "api_server" not in fwd
+    assert fwd["dry_run"] is True
     for key in ("trading_mode", "stake_currency", "stake_amount", "max_open_trades", "dry_run_wallet"):
         assert fwd[key] == research[key], key
     assert fwd["exchange"]["pair_whitelist"] == research["exchange"]["pair_whitelist"]
@@ -179,7 +182,10 @@ def test_every_forward_bot_frozen_from_its_run(name):
     fwd = json.loads((REPO_ROOT / lock["config"]).read_text())
     base = "config.research.futures.json" if fwd["trading_mode"] == "futures" else "config.research.json"
     research = json.loads((REPO_ROOT / "user_data" / base).read_text())
-    assert fwd["dry_run"] is True and "api_server" not in fwd
+    assert fwd["dry_run"] is True
+    api = fwd["api_server"]  # monitoring only: secrets come from the EC2-only env file
+    assert api["enabled"] and api["listen_port"] == 8080
+    assert api["password"] == api["jwt_secret_key"] == api["ws_token"] == ""
     for key in ("trading_mode", "stake_currency", "stake_amount", "max_open_trades", "dry_run_wallet"):
         assert fwd[key] == research[key], key
     assert fwd.get("margin_mode") == research.get("margin_mode")
@@ -187,6 +193,7 @@ def test_every_forward_bot_frozen_from_its_run(name):
     compose = (REPO_ROOT / BOTS[name]["compose"]).read_text()
     assert f'"--strategy", "{name}"' in compose and f"name: {BOTS[name]['project']}\n" in compose
     assert f"./{BOTS[name]['runtime']}:/freqtrade/user_data" in compose
+    assert f'"127.0.0.1:{BOTS[name]["ui_port"]}:8080"' in compose
 
 
 def test_cli_reports_every_bot_side_by_side(tmp_path):
@@ -228,3 +235,13 @@ def test_safety_enforces_bot_registry(full_repo):
     compose = full_repo / bots["CsMomentumLsV1"]["compose"]
     compose.write_text(compose.read_text().replace('"CsMomentumLsV1"', '"TurtleRegimeV2"'))
     assert run_checks(full_repo), "compose must run the registered strategy"
+    compose.write_text((REPO_ROOT / bots["CsMomentumLsV1"]["compose"]).read_text())
+    assert run_checks(full_repo) == []
+    text = compose.read_text()
+    compose.write_text(text.replace('"127.0.0.1:8084:8080"', '"127.0.0.1:9999:8080"'))
+    assert run_checks(full_repo), "API must be published only on the registered loopback port"
+    compose.write_text(text.replace("      - ./forward/runtime/api.env\n", ""))
+    assert run_checks(full_repo), "API secrets must come from the EC2-only env file"
+    compose.write_text(text)
+    registry.write_text(json.dumps(dict(bots, TurtleRegimeV2=dict(bots["TurtleRegimeV2"], ui_port=8084))))
+    assert any("unique" in p for p in run_checks(full_repo))
