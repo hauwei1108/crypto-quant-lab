@@ -80,6 +80,7 @@ def add_shocks(df: pd.DataFrame, first: int = 800, every: int = 250, drop: float
 
 FUNDING_RATE = 0.0001  # per 8h settlement, a typical positive (longs pay) rate
 FUNDING_SPREAD = 0.0001  # pair-to-pair and day-to-day variation so funding ranks are not all tied
+FUNDING_SWING = 0.0004
 
 
 def write_futures_extras(handler, pair: str, start: str, days: int, base: float, seed: int) -> None:
@@ -88,6 +89,9 @@ def write_futures_extras(handler, pair: str, start: str, days: int, base: float,
     dates = pd.date_range(start=start, periods=days * 3, freq="8h", tz="UTC")
     rng = np.random.default_rng(seed + 1000)
     rates = FUNDING_RATE + FUNDING_SPREAD * ((seed % 5) - 2) / 2 + rng.normal(0, FUNDING_SPREAD, len(dates))
+    # Slow crowding cycles reach both negative and several-times-base funding
+    # (FundingSqueezeV1 trades only at those extremes).
+    rates += FUNDING_SWING * np.sin(np.arange(len(dates)) / 25.0 + seed)
     funding = pd.DataFrame({"date": dates, "funding_rate": rates})
     handler.ohlcv_store(pair, "1h", funding, CandleType.FUNDING_RATE)
 

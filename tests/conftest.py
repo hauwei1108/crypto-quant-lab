@@ -76,9 +76,17 @@ STRATEGIES = [
     "FundingCarryLsV1",
     "VolumeCapitulationV1",
     "LowVolLsV1",
+    "FundingSqueezeV1",
+    "BtcLeadLagV1",
 ]
 # can_short = True -> USDT-M futures, 1x
-FUTURES_STRATEGIES = {"TsMomentumLsV1", "CsMomentumLsV1", "FundingCarryLsV1", "LowVolLsV1"}
+FUTURES_STRATEGIES = {
+    "TsMomentumLsV1",
+    "CsMomentumLsV1",
+    "FundingCarryLsV1",
+    "LowVolLsV1",
+    "FundingSqueezeV1",
+}
 
 
 def config_for(name: str) -> Path:
