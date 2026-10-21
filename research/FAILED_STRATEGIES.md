@@ -366,3 +366,14 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - The catch-up effect looks real and stable (gross ~0.27–0.29% per trade in both periods, ~51–53% win rate, 3392 IS / 762 OOS trades), but it is smaller than taker costs: at 0.1%/side it nets +2% OOS, at 0.2%/side it loses 4%.
   - Only lower costs (maker fills, fee discounts) could change this, and at stress costs it is negative; not something to tune on this OOS.
   - **Decision: dead end** at retail taker costs. Note for the future: the edge exists but is about 0.1% per trade too thin.
+
+## 20261021-135032_IdioJumpFadeV1 — IdioJumpFadeV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H23 pre-registered, run once: perps 1h, fade a coin 1h move of 4% or more while BTC moves 0.5% or less, exit at half retrace or 12h, 1x; OOS daily-mean CI lower above 0 at 0.15% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-135032_IdioJumpFadeV1/summary.md](runs/20261021-135032_IdioJumpFadeV1/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -9.373961737166149e-06 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry): _pending_
