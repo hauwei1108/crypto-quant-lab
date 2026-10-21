@@ -205,7 +205,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: cql-github-research
-      Description: GitHub Actions -> CQL-Research SSM document on the live box and the research box only.
+      Description: GitHub Actions -> CQL-Research SSM document on one instance only.
       MaxSessionDuration: 21600 # long pipelines; permissions stay limited to one document + one instance
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
@@ -345,7 +345,9 @@ Resources:
     Condition: DoCreateClaudeUser
     Properties:
       ManagedPolicyName: cql-claude-research-least-privilege
-      Description: Claude Code -> CQL-Research SSM document on the live box and the research box only.
+      # Never change this Description: it forces replacement, and the fixed
+      # ManagedPolicyName then collides (409 AlreadyExists, rollback 2026-10-21).
+      Description: Claude Code -> CQL-Research SSM document on one instance only.
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
