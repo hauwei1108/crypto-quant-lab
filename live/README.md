@@ -30,8 +30,8 @@
 - git 裡永遠是 `dry_run: true`、沒有金鑰。`check_safety.py` 不放寬。
 - 金鑰（API key、secret、passphrase）與開關 `dry_run=false` 只放在 AWS SSM Parameter Store（`SecureString`，路徑 `/cql-live/<bot>/...`），**使用者本人在 AWS 主控台貼上**。
 - EC2 啟動實盤 bot 時讀參數，以 `FREQTRADE__EXCHANGE__KEY` / `__SECRET` / `__PASSWORD` / `FREQTRADE__DRY_RUN` 注入容器；沒有開關參數就一律 dry-run。
-- Claude 用的兩個身分（`cql-claude-research`、GitHub 的 `cql-github-research`）對 `/cql-live/*` 明確 Deny，讀不到金鑰。
-- Claude 能自己 merge PR，所以 `live/` 和實盤部署腳本的變更另外要使用者核准（比照 `paper-guard` 的 label 機制），避免任何 PR 把金鑰印出來。
+- Claude 用的兩個身分（`cql-claude-research`、GitHub 的 `cql-github-research`）在 CloudFormation 範本裡對 `/cql-live/*` 明確 Deny（`NeverLiveSecrets`）：讀、寫、刪都不行。
+- 還擋不住的路：EC2 的 instance role 本來就能讀參數（實盤 bot 啟動時要用），而 EC2 上跑的是 repo 裡的腳本。所以 CI 的 `live-guard`：任何 PR 改到 `live/`、`deploy/`、`.github/workflows/` 或 `CLAUDE.md`，**必須由使用者加上 label `live-change-approved`** 才會綠燈。Claude 不加這個 label；這是流程上的鎖，不是技術上不可能，使用者 merge 前請看一眼這類 PR 有沒有讀 `/cql-live/` 或印出環境變數。
 - Bitget API：只開現貨交易與讀取，**不開提幣**，綁 EC2 的固定 IP。
 
 ## Bitget 和回測的差異（要誠實看待）

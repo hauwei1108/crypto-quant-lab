@@ -258,6 +258,23 @@ Resources:
                   - ec2:*
                   - iam:*
                 Resource: "*"
+              # Small live experiment (CLAUDE.md rule 1 exception, 2026-10-21): the Bitget
+              # keys and the live switch live under /cql-live/ and are created by the
+              # owner in the console. Automation identities may never read or change them.
+              - Sid: NeverLiveSecrets
+                Effect: Deny
+                Action:
+                  - ssm:GetParameter
+                  - ssm:GetParameters
+                  - ssm:GetParametersByPath
+                  - ssm:GetParameterHistory
+                  - ssm:PutParameter
+                  - ssm:DeleteParameter
+                  - ssm:DeleteParameters
+                  - ssm:LabelParameterVersion
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/cql-live
+                  - !Sub arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/cql-live/*
 
   # Claude Code cloud sessions have no OIDC identity, so they use a dedicated
   # IAM user. Its policy mirrors cql-research-least-privilege above: the fixed
@@ -314,6 +331,20 @@ Resources:
               - ssm:PutParameter
               - ec2:*
             Resource: "*"
+          - Sid: NeverLiveSecrets
+            Effect: Deny
+            Action:
+              - ssm:GetParameter
+              - ssm:GetParameters
+              - ssm:GetParametersByPath
+              - ssm:GetParameterHistory
+              - ssm:PutParameter
+              - ssm:DeleteParameter
+              - ssm:DeleteParameters
+              - ssm:LabelParameterVersion
+            Resource:
+              - !Sub arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/cql-live
+              - !Sub arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/cql-live/*
           # Owner-approved 2026-10-20 (project thread): Claude may update THIS
           # stack, only through the CloudFormation execution role below. Every
           # IAM action except passing that role stays denied, so this user still
