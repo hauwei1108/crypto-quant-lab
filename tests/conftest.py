@@ -17,6 +17,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 STRATEGY_DIR = REPO_ROOT / "user_data" / "strategies"
 RESEARCH_CONFIG = REPO_ROOT / "user_data" / "config.research.json"
 FUTURES_CONFIG = REPO_ROOT / "user_data" / "config.research.futures.json"
+FREQAI_CONFIG = REPO_ROOT / "user_data" / "config.research.freqai.json"
 
 from offline_markets import offline_reload_markets  # noqa: E402
 
@@ -92,6 +93,11 @@ FUTURES_STRATEGIES = {
     "FundingSqueezeV1",
     "CsReversalLsV1",
     "IdioJumpFadeV1",
+}
+# FreqAI (walk-forward ML) strategies: not in STRATEGIES because their signals
+# need a trained model; covered by tests/test_freqai.py instead.
+FREQAI_STRATEGIES = {
+    "FreqaiReturnV1",
 }
 
 

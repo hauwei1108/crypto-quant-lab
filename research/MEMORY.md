@@ -102,6 +102,7 @@ Last updated: 2026-10-21
 | H23 | 20 個永續 1h：單幣一小時漲跌 ≥ 4% 而 BTC 同一小時 ≤ 0.5% 時反向進場（暴漲空、暴跌多），回到跳動 K 線中點或滿 12 小時出場、停損 −8%、1 倍；單幣事件的部分回吐，使日均報酬 CI 下界 > 0（0.15%/邊壓力成本，含資金費率）。事先登記同上 | IdioJumpFadeV1 | **FAIL**（事先登記、只跑一次）：OOS 7 關過 5 關（+13%、DD 6.5%、日 Sharpe 0.95，CI 下界 −0.09 bp/天），但 IS −7.8%、OOS/IS 關 FAIL，效果不成立（`20261021-135032_IdioJumpFadeV1`） |
 | H24 | 24 個現貨幣 1h：每天只在 IS hyperopt 選出的固定 UTC 時段（進場小時 0–23、持有 1–12 小時）持有全部幣，停損 −10%；日內時段漂移，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。事先登記：`research/proposals/2026-10-21-h24-h25.md` | TimeOfDayV1 | **FAIL**：IS hyperopt 最好的時段（19:00 UTC、12 小時）IS 也 −69%；OOS −58%，時段效果約 0.05–0.1%/天，付不起 0.2% 來回（`20261021-174409_TimeOfDayV1`） |
 | H25 | 24 個現貨幣 4h：每月最後一天 00:00 UTC 買進全部幣、4 日 00:00 UTC 賣出，停損 −15%，不調參；月底月初資金流的漂移，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。事先登記同上 | TurnOfMonthV1 | **FAIL**：IS +164% 但 OOS −33%，24 個月 6 個月賺；IS 獲利 60% 集中在 3 個月（`20261021-194910_TurnOfMonthV1`） |
+| H27 | 24 個現貨幣 1h，FreqAI：每 30 天用前 90 天資料重訓一個小 LightGBM（每幣一個），用報酬、波動、RSI、離均線、相對量（6/24/72 根，1h 與 4h，加 BTC、ETH）預測 24 小時報酬；預測 > 0.6% 買、< 0 或滿 24 小時賣、停損 −10%，不調參；把單獨失敗的訊號交給每月重訓的模型組合，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。研究機 image `2026.9_freqai`，`pipeline --no-hyperopt` 只跑一次。事先登記：`research/proposals/2026-10-21-h27-freqai.md` | FreqaiReturnV1 | 事先登記，尚未執行 |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -227,6 +228,7 @@ Last updated: 2026-10-21
 - 2026-10-22：使用者說「繼續」。原想登記「上升趨勢中買日線回檔」，查紀錄是 H5（TrendPullbackV1）的同一家族，不跑。手上資料的訊號家族大多已試過，改提議把 H23 送前向測試（事先登記 `research/proposals/2026-10-22-h23-forward.md`、凍結在 `forward/h23/`、判準 90 天寫死），取代 H16 那個對照組 bot；2026-10-21 23:34 UTC 使用者在決策卡選「H23 上前向測試（換掉 H16）」：H16 停止（不重設、不刪資料，報告會顯示停止），H23 從啟動那天起算；FreqAI 另在「FreqAI 研究」thread。
 
 - 2026-10-21：小額實盤實驗的 **Bitget dry-run 工程檢查**事先登記（看任何 Bitget 資料前寫下）：H14、H15 各一個 bot（`forward/bitget-h14`、`forward/bitget-h15`），策略檔與 Binance forward bot 相同（sha256 一致）、預設參數、24 槽；只改交易所（Bitget，沒有 DASH/USDT，23 對）和 `dry_run_wallet` 100 USDT。判準照 `experiment_l1` sim check B：14 天且 ≥ 10 筆平倉、0 錯誤、心跳正常、無卡單，兩個 bot 用同一套規則並列，不事後挑。Bitget 的 dry-run 結果**不是**新的研究證據（成交仍是模擬的），用途是確認在 Bitget 上訊號、下單量、手續費與資料都正常。使用者同日自己停掉 `/opt/freqtrade` 的 `freqtrade-paper` 和 AI Quant Lab 的 `aiql-dashboard-paper`（restart policy 都是 no），主機可用記憶體從約 1.2 GB 升到約 1.8 GB，H16 保留。
+- 2026-10-21：使用者同意研究機換官方 FreqAI image（`freqtradeorg/freqtrade:2026.9_freqai`，CLAUDE.md 規則 3 例外；實盤機與 forward／實盤 bot 不換）。事先登記 H27 FreqaiReturnV1（同一段 OOS 第 29 次，事前 PASS 機率約 2–4%）。FreqAI 要 90 天訓練資料加暖機，IS 回測起點會自動移到約 2020-02-11（資料 2019-11-01 起），`splits.json` 不改。FreqAI 方向最多再試一次，且要是明顯不同的假說（例如模型過濾 H14 進場），另外登記。
 
 ## 6. Holdout 使用紀錄
 

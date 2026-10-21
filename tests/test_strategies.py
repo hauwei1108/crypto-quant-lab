@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from conftest import FUTURES_STRATEGIES, STRATEGIES, STRATEGY_DIR, load_strategy
+from conftest import FREQAI_STRATEGIES, FUTURES_STRATEGIES, STRATEGIES, STRATEGY_DIR, load_strategy
 from make_synthetic_data import add_shocks, make_ohlcv
 
 SIGNAL_COLS = ["enter_long", "exit_long", "enter_short", "exit_short"]
@@ -37,7 +37,7 @@ def candles_by_tf():
 
 def test_every_strategy_file_is_listed():
     files = sorted(p.stem for p in STRATEGY_DIR.glob("*.py") if not p.name.startswith("_"))
-    assert files == sorted(STRATEGIES)
+    assert files == sorted([*STRATEGIES, *FREQAI_STRATEGIES])
 
 
 @pytest.mark.parametrize("name", STRATEGIES)
