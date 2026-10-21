@@ -11,6 +11,7 @@ Freqtrade 加密貨幣量化**研究**專案。目標是可重複、可稽核的
    - git 裡所有 config 仍然是 `dry_run: true`、沒有金鑰。轉成真錢的開關（`FREQTRADE__DRY_RUN=false`）與金鑰**只存在 AWS SSM Parameter Store**，由人類本人建立。AI 不得建立、讀取、輸出或轉貼金鑰，不得替人類寫入這個開關。AI 可以寫監控、風控、報表與 dry-run 部署，也可以在砍掉規則觸發或人類要求時停掉實盤 bot。
 2. **不提交機密**：密碼、Token、JWT、API Key、`.env` 一律不進 git。需要時用環境變數 `FREQTRADE__...` 在 EC2 上注入。
 3. **不修改 Freqtrade 核心**：只用官方 Docker image `freqtradeorg/freqtrade:2026.9`（CI 用 `freqtrade==2026.9`）。不 fork、不 patch、不 monkeypatch（`tests/offline_markets.py` 僅限測試）。
+   - **FreqAI 例外（2026-10-21 人類同意）**：研究機（`etc/role = research`）上，使用 FreqAI 的策略可以用同版本的官方 FreqAI image `freqtradeorg/freqtrade:2026.9_freqai`（CI 用 `freqtrade[freqai]==2026.9`）。實盤機和 forward / 實盤 bot 仍只用 `2026.9`；FreqAI 策略要上模擬或實盤，另開 PR 由人類同意。
 4. **只動本專案的東西**：EC2 上只能動 `/opt/crypto-quant-lab`。不得執行影響其他容器的指令（`docker system prune`、`docker stop $(docker ps -q)`、對其他 compose project 的 `down/restart`）。AI Quant Lab 已於 2026-10-21 由人類宣告棄用，它的容器與資源只由人類自己停止、刪除，AI 不動。
    - **兩台分工（2026-10-21 人類決定）**：i-0505322df6b72ab44（t4g.medium）是**實盤機**，只跑 forward / 小額實盤 bot；研究容器（download、pipeline、holdout）在**研究機**跑（`deploy/cloudformation/cql-research-box.yaml`，x86、閒置 60 分鐘自動關機）。主機用 `/opt/crypto-quant-lab/etc/role`（`live` / `research`）標示，入口腳本會拒絕跑錯機器的動作。研究機上線、且實盤機寫上 `role=live` 之前，照舊共用一台。
 5. **不修改 Paper Trading 策略**：`paper/` 目錄（含 `PAPER_LOCK.json`）只有人類可以修改。AI 不得編輯、不得部署到 `/opt/freqtrade`。
@@ -70,7 +71,7 @@ python3 scripts/research.py index
 - **Claude Code Cloud 沙箱與 GitHub Actions 無法連線 Binance**（api.binance.com 被擋 / 美國 IP 回 451）。
   因此真實行情下載與真實回測**只能在 EC2（ap-east-2）執行**。在沙箱或 CI 內只能跑合成資料 smoke test。
 - 在 Claude Code Cloud 中，研究結果只能來自 EC2 產生、並以 PR 提交回來的 `research/runs/*`。不得自行捏造或推估回測數字。
-- 實盤機是 t4g.medium（4 GiB，ARM）；研究機預設 t3.xlarge（16 GiB，x86，平常關機，workflow 跑研究時自動開機）。研究容器目前仍限 1.5 GiB / 1 CPU、hyperopt 預設 `-j 1`，一次只跑一個研究容器。
+- 實盤機是 t4g.medium（4 GiB，ARM）；研究機預設 t3.xlarge（16 GiB，x86，平常關機，workflow 跑研究時自動開機）。研究容器在研究機放寬到 8 GiB / 2 CPU（其他主機仍限 1.5 GiB / 1 CPU）、hyperopt 預設 `-j 1`，一次只跑一個研究容器。
 
 ## 研究工作流程
 
