@@ -80,6 +80,8 @@ STRATEGIES = [
     "BtcLeadLagV1",
     "CsReversalLsV1",
     "IdioJumpFadeV1",
+    "TimeOfDayV1",
+    "TurnOfMonthV1",
 ]
 # can_short = True -> USDT-M futures, 1x
 FUTURES_STRATEGIES = {
