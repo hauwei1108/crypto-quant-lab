@@ -61,6 +61,23 @@ def make_ohlcv(start: str, periods: int, freq: str, base: float, seed: int) -> p
     )
 
 
+def add_shocks(df: pd.DataFrame, first: int = 800, every: int = 250, drop: float = 0.06) -> pd.DataFrame:
+    """Insert rare one-candle crashes on 8x volume.
+
+    Gaussian returns never reach the 3-sigma, 3x-volume hours that event
+    strategies (VolumeCapitulationV1) trade. Prices after each shock keep their
+    shape, shifted down by `drop`.
+    """
+    df = df.copy()
+    prices = ["open", "high", "low", "close"]
+    for k in range(first, len(df), every):
+        df.loc[k:, prices] *= 1 - drop
+        df.loc[k, "open"] /= 1 - drop
+        df.loc[k, "high"] = df.loc[k, "open"]
+        df.loc[k, "volume"] *= 8
+    return df
+
+
 FUNDING_RATE = 0.0001  # per 8h settlement, a typical positive (longs pay) rate
 FUNDING_SPREAD = 0.0001  # pair-to-pair and day-to-day variation so funding ranks are not all tied
 
@@ -95,6 +112,8 @@ def main() -> None:
         for tf in args.timeframes:
             freq, per_day = freq_map[tf]
             df = make_ohlcv(args.start, args.days * per_day, freq, base, seed)
+            if tf == "1h":
+                df = add_shocks(df)
             handler.ohlcv_store(pair, tf, df, candle_type)
             print(f"wrote synthetic {pair} {tf}: {len(df)} candles")
         if futures:
