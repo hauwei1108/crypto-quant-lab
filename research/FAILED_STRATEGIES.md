@@ -335,3 +335,34 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - M2 fails: OOS top 10 trades are 158% of total profit (IS 186%). M3 fails: 180 OOS days with realized P&L (H14 had 208).
   - The OOS edge over IS is consistent with the already-known 2023–25 BTC/large-cap outperformance that the pre-registration flagged as contamination.
   - **Decision: dead end** (pre-registered: PASS-without-mechanism would not count either; no V2 on the same OOS). The low-volatility short leg is the part that would make this market-neutral, and it does not work on this pool.
+
+## 20261021-124426_FundingSqueezeV1 — FundingSqueezeV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H20 pre-registered, run once: perps, long when own 3-day funding below 0, short above 0.27%, exit near 0.09%, 1x; OOS daily-mean CI lower above 0 at 0.15% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-124426_FundingSqueezeV1/summary.md](runs/20261021-124426_FundingSqueezeV1/summary.md)
+- Failed gates:
+  - oos_max_drawdown_account: 0.3963598027869934 not <= 0.25
+  - oos_bootstrap_daily_mean_ci_lower: -0.0009143769073188056 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - Pre-registered checks: M1 FAIL (IS daily Sharpe −0.93, IS −81% with 93% drawdown); M2 FAIL (top 10 OOS trades = 169% of OOS profit); M3 FAIL (IS short side −1250 USDT even after collecting +516 USDT funding; OOS short side +12 USDT, −7 under stress).
+  - Shorting pairs with very high funding loses on price: crowded longs in 2020–21 kept running far longer than the funding they paid. Same lesson as H17's short leg, now on absolute levels instead of ranks.
+  - The long side (own 3-day funding < 0) was positive in both periods (IS +437, OOS +250 USDT, 240 OOS trades), but OOS profit is concentrated in a few squeezes. Seen only after this run on the same OOS: any long-only follow-up must be pre-registered as a new hypothesis and would still need the holdout to mean anything.
+  - **Decision: dead end** for the two-sided version; no V2 on the same OOS.
+
+## 20261021-124752_BtcLeadLagV1 — BtcLeadLagV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H21 pre-registered, run once: spot 1h, buy alts lagging a BTC hour of +1.5% or more, exit on catch-up or 6h; OOS daily-mean CI lower above 0 at 0.2% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-124752_BtcLeadLagV1/summary.md](runs/20261021-124752_BtcLeadLagV1/summary.md)
+- Failed gates:
+  - oos_stress_fee_profit_total: -0.04155697300999999 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.00010420540276164334 not > 0.0
+- Analysis (why it failed, what to try or never retry):
+  - Pre-registered checks: M1 PASS (IS daily Sharpe 0.36, +11.5%); M2 FAIL (top 10 OOS trades = 150% of OOS profit; IS 81%); M3 FAIL (average gross trade 0.27% OOS, 0.29% IS, below the 0.4% needed).
+  - The catch-up effect looks real and stable (gross ~0.27–0.29% per trade in both periods, ~51–53% win rate, 3392 IS / 762 OOS trades), but it is smaller than taker costs: at 0.1%/side it nets +2% OOS, at 0.2%/side it loses 4%.
+  - Only lower costs (maker fills, fee discounts) could change this, and at stress costs it is negative; not something to tune on this OOS.
+  - **Decision: dead end** at retail taker costs. Note for the future: the edge exists but is about 0.1% per trade too thin.
