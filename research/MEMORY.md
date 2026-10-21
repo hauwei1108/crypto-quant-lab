@@ -220,6 +220,7 @@ Last updated: 2026-10-21
 - 2026-10-21：H21 後使用者回「繼續」。事先登記 H22（一週反轉多空中性）、H23（BTC 不動時單幣跳動反向），`research/proposals/2026-10-21-h22-h23.md`，同一段 OOS 第 25、26 次；事前 PASS 機率約 3–5%。依 H21 的登記不做 H21 的長週期版本。合成 1h 期貨行情的急跌改成各幣錯開、兩根後回補 60%，只影響合成資料。
 - 2026-10-21：H22、H23 結果（見第 3 節）。兩個都 FAIL、不做 V2。H22 空頭一側再次失敗（20 個永續上的多空中性結構第三次）；H23 是至今 OOS 最接近的（7 關過 5 關、CI 下界幾乎 0），但 IS 虧損，依登記不算成立、不提議 holdout。同一段 OOS 已用 26 次。H15、H16 研究期間暫停約 15 分鐘後重啟。
 - 2026-10-21：研究機（i-00a653885562dc4aa，16 GB）上線後使用者問「可以開始新的研究了？」。事先登記 H24（日內時段，IS hyperopt）、H25（月初月底），只看時鐘、不看價格；同一段 OOS 第 27、28 次，事前 PASS 機率各約 2–3%。H23 不重跑。若只敗日均 CI、其餘六關過且機制支持，可提議走 Bitget 模擬（人類決定）。
+- 2026-10-21：H24 第一次在研究機跑（run `20261021-170239_TimeOfDayV1`），IS hyperopt 開始約 5 分鐘後容器被記憶體上限砍掉（exit 137，研究容器仍是共用主機時代的 1.5 GiB），沒有產生任何回測數字，判定 NOT VERIFIED，依登記第 4 節不算那唯一一次。修正：研究機（etc/role = research）上的研究容器放寬到 8 GiB / 2 CPU，其他主機維持 1.5 GiB / 1 CPU；hyperopt 設定（100 epochs、random state、`-j 1`）不變，修好後重跑。
 
 - 2026-10-21：小額實盤實驗的 **Bitget dry-run 工程檢查**事先登記（看任何 Bitget 資料前寫下）：H14、H15 各一個 bot（`forward/bitget-h14`、`forward/bitget-h15`），策略檔與 Binance forward bot 相同（sha256 一致）、預設參數、24 槽；只改交易所（Bitget，沒有 DASH/USDT，23 對）和 `dry_run_wallet` 100 USDT。判準照 `experiment_l1` sim check B：14 天且 ≥ 10 筆平倉、0 錯誤、心跳正常、無卡單，兩個 bot 用同一套規則並列，不事後挑。Bitget 的 dry-run 結果**不是**新的研究證據（成交仍是模擬的），用途是確認在 Bitget 上訊號、下單量、手續費與資料都正常。使用者同日自己停掉 `/opt/freqtrade` 的 `freqtrade-paper` 和 AI Quant Lab 的 `aiql-dashboard-paper`（restart policy 都是 no），主機可用記憶體從約 1.2 GB 升到約 1.8 GB，H16 保留。
 

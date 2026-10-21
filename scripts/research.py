@@ -48,6 +48,11 @@ COMPOSE_FILE = "docker-compose.research.yml"
 HYPEROPT_LOSS = "SharpeHyperOptLossDaily"
 HYPEROPT_SPACES = ["buy", "sell"]
 VERDICT_EXIT = {"PASS": 0, "FAIL": 1, "NOT VERIFIED": 2}
+# Host role file next to the checkout on EC2 (/opt/crypto-quant-lab/etc/role).
+HOST_ROLE_FILE = REPO_ROOT.parent / "etc" / "role"
+# Container caps on the dedicated research box (16 GiB, nothing else running).
+# A 24-pair 1h hyperopt over the 3.5-year IS was OOM-killed at the 1.5 GiB default.
+RESEARCH_BOX_LIMITS = {"CQL_RESEARCH_MEM": "8g", "CQL_RESEARCH_CPUS": "2.0"}
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_safety  # noqa: E402
@@ -117,15 +122,33 @@ def git_info() -> Dict[str, Any]:
     }
 
 
+def host_role(role_file: Path = HOST_ROLE_FILE) -> str:
+    try:
+        return role_file.read_text(encoding="utf-8").strip() or "shared"
+    except OSError:
+        return "shared"
+
+
+def container_env(role: str) -> Dict[str, str]:
+    """Environment for `docker compose run`: bigger caps only on the research box."""
+    env = dict(os.environ)
+    if role == "research":
+        for key, value in RESEARCH_BOX_LIMITS.items():
+            env.setdefault(key, value)
+    return env
+
+
 def freqtrade(settings: Settings, args: List[str], capture: bool = False) -> str:
+    env = None
     if settings.runner == "docker":
         cmd = ["docker", "compose", "-f", COMPOSE_FILE, "run", "--rm", "freqtrade", *args]
+        env = container_env(host_role())
     elif settings.runner == "local":
         cmd = [*settings.freqtrade_cmd, *args]
     else:
         raise RuntimeError(f"Unknown CQL_RUNNER={settings.runner!r} (docker|local)")
     print("+ " + " ".join(shlex.quote(c) for c in cmd), flush=True)
-    proc = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=capture, text=True)
+    proc = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=capture, text=True, env=env)
     if proc.returncode != 0:
         tail = (proc.stdout or "")[-2000:] + (proc.stderr or "")[-2000:] if capture else ""
         raise RuntimeError(f"freqtrade {args[0]} failed (exit {proc.returncode}). {tail}".strip())
