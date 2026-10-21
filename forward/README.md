@@ -17,7 +17,7 @@
   所以這**不是** Paper 或實盤候選：`FORWARD_LOCK.json` 的 `promotion_eligible` 是 `false`，
   `scripts/check_safety.py` 擋住把 FAIL run 標成可升級，`live_readiness.py` 的 `research_verdict` gate 也會一直 FAIL。
 - 跟 `paper/`（人類專用、`/opt/freqtrade` 的 FreqUI bot）完全分開：自己的 compose project `cql-forward`、
-  只在 `/opt/crypto-quant-lab/repo` 內、無 port、`api_server` 關閉、`dry_run: true`、無 key、記憶體上限 768 MiB。
+  只在 `/opt/crypto-quant-lab/repo` 內、`dry_run: true`、無 key、記憶體上限 768 MiB。FreqUI/API 只綁 `127.0.0.1`（H14 8082、H15 8083、H16 8084），對外只走 Cloudflare Tunnel + Access。
 
 ## 檔案
 
@@ -25,10 +25,19 @@
 |---|---|
 | `FORWARD_LOCK.json` | 策略名、版本、`.py` 與 config 的 sha256、來源 run、研究判定 |
 | `strategies/TsMomentumV3.py` | 凍結的策略檔（與研究 run 的 sha256 相同） |
-| `config.forward.json` | 與 `user_data/config.research.json` 相同的幣池與資金（1000 USDT、24 槽），只改 bot 名稱、`initial_state: running`、資料庫路徑；沒有 `api_server` 區塊（不啟用） |
+| `config.forward.json` | 與 `user_data/config.research.json` 相同的幣池與資金（1000 USDT、24 槽），只改 bot 名稱、`initial_state: running`、資料庫路徑，加上 `api_server`（只供監看；密碼欄位留空） |
 | `runtime/`（gitignored，只在 EC2） | sqlite 交易資料庫、log、K 線、`started_at` |
 
 改策略或 config 一律是新版本：新的策略檔與新的 lock，重新開始計天數。
+
+## 網頁介面（FreqUI，2026-10-21 使用者打字同意開啟）
+
+- 每個 bot 的 API 在容器內 8080，compose 只發布到 `127.0.0.1:<ui_port>`（`BOTS.json`），`check_safety.py` 檢查。
+- 密碼、JWT secret、ws token 由第一次 `forward-start` 在 EC2 隨機產生，存在 `forward/runtime/api.env`（權限 600、gitignored），
+  經 compose `env_file` 以 `FREQTRADE__API_SERVER__*` 注入；三個 bot 共用一組帳密（帳號 `cql-forward`）。
+  登入資訊另存一份到私有 S3 `runs/forward-ui-login.txt` 給擁有者下載，不印在 SSM 輸出、不貼聊天。
+- 對外：擁有者在 Cloudflare Zero Trust 的 tunnel 加 Public Hostname 指到 `localhost:8082/8083/8084`，套用和現有 FreqUI 相同的 Access 規則。
+- 開 API 只改 config 的 `api_server`（交易設定不變），所以 lock 只更新 `config_sha256`，**不重設前向天數**。
 
 ## 操作（CQL-Research SSM 固定動作）
 

@@ -1,5 +1,5 @@
 {
-    "_comment": "Frozen forward-test (dry-run) strategy run by docker-compose.forward.yml on EC2 (/opt/crypto-quant-lab only, never /opt/freqtrade). This is NOT a paper/live promotion: the source run's research verdict is FAIL, so promotion_eligible is false and live/live_gates.json research_verdict fails by design. Purpose: collect genuinely out-of-sample dry-run data from the start date on. Any change to the strategy or config file needs a new lock (new strategy version) and a restart, and resets the forward-test clock. check_safety.py verifies the hashes.",
+    "_comment": "Frozen forward-test (dry-run) strategy run by docker-compose.forward.yml on EC2 (/opt/crypto-quant-lab only, never /opt/freqtrade). This is NOT a paper/live promotion: the source run's research verdict is FAIL, so promotion_eligible is false and live/live_gates.json research_verdict fails by design. Purpose: collect genuinely out-of-sample dry-run data from the start date on. Any change to the strategy or config file needs a new lock (new strategy version) and a restart, and resets the forward-test clock. check_safety.py verifies the hashes. 2026-10-21: api_server added for monitoring only (owner's typed consent); trading settings unchanged, so config_sha256 was re-locked without resetting the clock.",
     "strategy": "TsMomentumV3",
     "version": "1.0.0",
     "strategy_file": "forward/strategies/TsMomentumV3.py",
@@ -7,7 +7,7 @@
     "research_sha256": "ea9efdaa7c4831180f6359925870ca967525fbfcac85af84224904fcd76e5d09",
     "params": "defaults (no hyperopt), identical to the source run",
     "config": "forward/config.forward.json",
-    "config_sha256": "134938f7c8624234359f5877d224860cdbb935558d50185708d3b28f22980e2e",
+    "config_sha256": "484ffd1229dc81b38a853df49bb6c616213332749eda2103205666499c5682aa",
     "db_file": "tradesv3.forward.sqlite",
     "source_run_id": "20261020-074142_TsMomentumV3",
     "hypothesis": "H14",

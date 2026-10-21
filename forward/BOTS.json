@@ -3,18 +3,21 @@
         "lock": "forward/FORWARD_LOCK.json",
         "compose": "docker-compose.forward.yml",
         "project": "cql-forward",
-        "runtime": "forward/runtime"
+        "runtime": "forward/runtime",
+        "ui_port": 8082
     },
     "TurtleRegimeV2": {
         "lock": "forward/h15/FORWARD_LOCK.json",
         "compose": "docker-compose.forward-h15.yml",
         "project": "cql-forward-h15",
-        "runtime": "forward/h15/runtime"
+        "runtime": "forward/h15/runtime",
+        "ui_port": 8083
     },
     "CsMomentumLsV1": {
         "lock": "forward/h16/FORWARD_LOCK.json",
         "compose": "docker-compose.forward-h16.yml",
         "project": "cql-forward-h16",
-        "runtime": "forward/h16/runtime"
+        "runtime": "forward/h16/runtime",
+        "ui_port": 8084
     }
 }

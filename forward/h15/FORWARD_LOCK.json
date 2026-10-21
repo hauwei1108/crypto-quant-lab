@@ -6,7 +6,7 @@
     "sha256": "ae6c9620154d6d759138deca8755c247a89be761a836ea66062c395a24ebcce6",
     "params": "defaults (no hyperopt), identical to the source run",
     "config": "forward/h15/config.forward.json",
-    "config_sha256": "7e7636f76517dc3a3c5d33d29ff436f62c5931b2fcfcfe9770070f2e6db5ef64",
+    "config_sha256": "145c899b4d638f57543c409b6458f1a372c33caddedf6648a6ae8fdb16400ca4",
     "db_file": "tradesv3.forward.sqlite",
     "source_run_id": "20261020-074339_TurtleRegimeV2",
     "hypothesis": "H15",

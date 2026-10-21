@@ -1,7 +1,7 @@
 # Forward-test (dry-run) bot for the strategy frozen in forward/h16/FORWARD_LOCK.json.
 # Separate from /opt/freqtrade (paper trading + FreqUI, human-only) and from
 # AI Quant Lab:
-#   - own compose project, no published ports, api_server disabled (block absent)
+#   - own compose project, FreqUI/API only on 127.0.0.1:8084 (reached through Cloudflare Tunnel + Access)
 #   - mounts only this repo's forward/ directory (runtime state is gitignored)
 #   - dry_run=true, USDT-M futures 1x isolated, no exchange keys (check_safety.py enforces it)
 #   - resource caps sized for a shared t4g.medium (4 GiB)
@@ -17,6 +17,12 @@ services:
       - ./forward/h16/runtime:/freqtrade/user_data
       - ./forward/h16/strategies:/freqtrade/forward_strategies:ro
       - ./forward/h16/config.forward.json:/freqtrade/config.forward.json:ro
+    # API password, JWT secret and ws token: generated on EC2 by forward-start,
+    # never in git (forward/runtime/ is gitignored).
+    env_file:
+      - ./forward/runtime/api.env
+    ports:
+      - "127.0.0.1:8084:8080"
     mem_limit: 768m
     memswap_limit: 768m
     cpus: 0.5

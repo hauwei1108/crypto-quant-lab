@@ -9,7 +9,8 @@ Enforces the non-negotiables from CLAUDE.md:
     paths inside this repo (never /opt/freqtrade, AI Quant Lab, docker.sock)
   * the paper-trading strategy matches paper/PAPER_LOCK.json
   * every forward-test bot in forward/BOTS.json matches its FORWARD_LOCK.json,
-    its api_server stays disabled (absent or enabled=false), and it is never marked promotion-eligible
+    its API (if enabled) is published only on 127.0.0.1:<ui_port> with secrets from an
+    EC2-only env file, and it is never marked promotion-eligible
     unless its source research run is PASS
 
 Usage: python3 scripts/check_safety.py [repo_root]
@@ -173,6 +174,9 @@ def check_forward_lock(root: Path) -> List[str]:
         rel = str(lock_file.relative_to(root))
         if rel not in registered:
             problems.append(f"{rel} is not registered in forward/BOTS.json")
+    ports = [b["ui_port"] for b in bots.values() if "ui_port" in b]
+    if len(ports) != len(set(ports)):
+        problems.append(f"forward/BOTS.json: ui_port values must be unique ({ports})")
     for name, bot in bots.items():
         problems.extend(check_one_forward_bot(root, name, bot))
     return problems
@@ -215,8 +219,9 @@ def check_one_forward_bot(root: Path, name: str, bot: Dict[str, str]) -> List[st
     cfg_path = root / str(lock.get("config"))
     if cfg_path.is_file():
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-        if (cfg.get("api_server") or {}).get("enabled"):
-            problems.append(f"{lock.get('config')}: api_server must stay disabled for the forward-test bot")
+        api = cfg.get("api_server") or {}
+        if api.get("enabled"):
+            problems.extend(check_forward_api(root, name, bot, str(lock.get("config")), api))
     run_json = root / "research" / "runs" / str(lock.get("source_run_id")) / "run.json"
     verdict = json.loads(run_json.read_text(encoding="utf-8")).get("verdict") if run_json.is_file() else None
     if verdict is None:
@@ -225,6 +230,25 @@ def check_one_forward_bot(root: Path, name: str, bot: Dict[str, str]) -> List[st
         problems.append(f"{lock_rel} research_verdict {lock.get('research_verdict')!r} != run {verdict!r}")
     if lock.get("promotion_eligible") and verdict != "PASS":
         problems.append(f"{lock_rel} promotion_eligible requires a PASS source run")
+    return problems
+
+
+def check_forward_api(root: Path, name: str, bot: Dict[str, str], cfg_rel: str, api: Dict) -> List[str]:
+    """A forward bot's API (FreqUI) may only be reachable on 127.0.0.1:<ui_port>, with secrets from EC2."""
+    port = bot.get("ui_port")
+    compose = root / str(bot.get("compose"))
+    text = compose.read_text(encoding="utf-8") if compose.is_file() else ""
+    problems = []
+    if not name or not isinstance(port, int):
+        problems.append(f"{cfg_rel}: api_server needs a registered bot with ui_port in forward/BOTS.json")
+    elif f'"127.0.0.1:{port}:8080"' not in text:
+        problems.append(f"{bot.get('compose')}: must publish the API only as 127.0.0.1:{port}:8080")
+    if api.get("listen_port") != 8080 or not api.get("username"):
+        problems.append(f"{cfg_rel}: api_server must listen on 8080 inside the container and set a username")
+    if "- ./forward/runtime/api.env" not in text:
+        problems.append(
+            f"{bot.get('compose')}: API secrets must come from env_file ./forward/runtime/api.env"
+        )
     return problems
 
 
