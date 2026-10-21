@@ -4,7 +4,10 @@
         "research_verdict": "PASS",
         "min_days": 60,
         "min_closed_trades": 30,
-        "return_band_percentiles": [5, 95],
+        "return_band_percentiles": [
+            5,
+            95
+        ],
         "max_drawdown_vs_oos_multiple": 1.5,
         "max_bot_errors": 0,
         "max_stale_open_orders": 0,
@@ -21,5 +24,58 @@
     "l2_scaling": {
         "max_capital_multiple_per_step": 2,
         "min_days_between_steps": 30
+    },
+    "experiment_l1": {
+        "_comment": "Small-money EXPERIMENT track (2026-10-21, owner request; needs the owner's explicit approval in the PR). This is buying data, not investing in a proven strategy: the research verdict stays FAIL and is NOT relabelled. A strategy qualifies when every research gate passes except the waived daily-mean CI gate, AND its Bitget dry-run engineering check passes. Real money then only up to the caps below, in one dedicated Bitget spot sub-account per bot, with the kill rules decided here before any live trade. paper_to_l1 (the PASS route) is unchanged. Nothing in git can turn dry_run off: the switch and the API key live only in AWS SSM Parameter Store, created by the owner (see live/README.md).",
+        "label": "實驗、買資料（不是已證明的策略）",
+        "research_gates_waived": [
+            "oos_bootstrap_daily_mean_ci_lower"
+        ],
+        "candidates": [
+            "TsMomentumV3",
+            "TurtleRegimeV2"
+        ],
+        "exchange": "bitget",
+        "market": "spot",
+        "sim_check": {
+            "_comment": "Engineering check on the SAME frozen strategy + Bitget config in dry-run, before any real money. The owner picks option A or B in the PR; selected is what live_readiness.py enforces.",
+            "selected": "B",
+            "options": {
+                "A": {
+                    "min_days": 60,
+                    "min_closed_trades": 30,
+                    "note": "original paper_to_l1 length; H15 needs about 80 days for 30 trades at its OOS rate"
+                },
+                "B": {
+                    "min_days": 14,
+                    "min_closed_trades": 10,
+                    "note": "engineering check only: orders, min notional, fees, reconciliation; about 2.5 weeks (H14) to 4 weeks (H15) at OOS trade rates"
+                }
+            },
+            "max_bot_errors": 0,
+            "max_stale_open_orders": 0,
+            "stale_order_hours": 24,
+            "max_heartbeat_age_minutes": 30
+        },
+        "capital": {
+            "max_capital_usdt_total": 200,
+            "max_capital_usdt_per_bot": 100,
+            "max_open_trades_unchanged": true,
+            "note": "Each bot keeps its frozen slot count; stake per slot = sub-account balance / slots (about 4 USDT for 100 USDT / 24 slots, above Bitget's 1 USDT spot minimum)."
+        },
+        "kill_rules": {
+            "max_total_loss_fraction": 0.25,
+            "max_total_loss_note": "25% of the bot's starting capital (about OOS max drawdown 17.4% x 1.5). Hit -> exit all positions, stop the bot, experiment ends as FAIL; the same frozen version is never restarted with real money.",
+            "max_daily_loss_fraction": 0.05,
+            "max_daily_loss_note": "5% of starting capital within a rolling 24 h -> stop new entries for 24 h.",
+            "max_order_errors_before_stop": 1,
+            "reconcile_mismatch_stops_entries": true,
+            "max_avg_slippage_per_side": 0.002,
+            "slippage_note": "Measured after 30 closed live trades against the dry-run signal price; above the 0.20%/side stress-fee assumption -> stop, the backtest cost model does not hold on Bitget.",
+            "max_heartbeat_age_minutes": 30,
+            "review_after_days": 90,
+            "review_after_closed_trades": 30
+        },
+        "no_scaling": "No capital increase on this track. Scaling needs a PASS research verdict and the paper_to_l1 / l1_to_l2 route."
     }
 }

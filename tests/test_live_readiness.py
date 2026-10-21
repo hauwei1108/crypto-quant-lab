@@ -108,6 +108,39 @@ def test_mature_bot_every_operational_gate(repo):
     assert not rep["promotion_eligible"]
 
 
+def test_experiment_track(repo):
+    now = START + timedelta(days=20)
+    trades = [(1 + i, 0.04, 1.5) for i in range(12)]
+    _bot(repo, trades, logs=[_heartbeat(now - timedelta(minutes=1))])
+    rep, g = _eval(repo, now)
+    assert g["research_verdict"] == "FAIL" and rep["verdict"] == "FAIL"  # PASS route unchanged
+    exp = {x["gate"]: x["result"] for x in rep["experiment"]["gates"]}
+    assert exp["candidate"] == exp["research_gates_except_waived"] == "PASS"  # only the CI gate fails
+    assert exp["min_days"] == exp["min_closed_trades"] == "PASS"  # option B: 14 days, 10 trades
+    assert "research_verdict" not in exp
+    gates_path = repo / "live" / "live_gates.json"
+    gates = json.loads(gates_path.read_text())
+    gates["experiment_l1"]["sim_check"]["selected"] = "A"
+    gates_path.write_text(json.dumps(gates))
+    rep, _ = _eval(repo, now)
+    exp = {x["gate"]: x["result"] for x in rep["experiment"]["gates"]}
+    assert exp["min_days"] == exp["min_closed_trades"] == "FAIL"  # option A: 60 days, 30 trades
+    gates["experiment_l1"]["research_gates_waived"] = []
+    gates_path.write_text(json.dumps(gates))
+    rep, _ = _eval(repo, now)
+    assert rep["experiment"]["gates"][1]["result"] == "FAIL"
+
+
+def test_experiment_gates_file():
+    e = json.loads((REPO_ROOT / "live" / "live_gates.json").read_text())["experiment_l1"]
+    assert e["research_gates_waived"] == ["oos_bootstrap_daily_mean_ci_lower"]
+    assert e["market"] == "spot" and e["capital"]["max_capital_usdt_total"] <= 200
+    cap = e["capital"]
+    assert cap["max_capital_usdt_per_bot"] * len(e["candidates"]) <= cap["max_capital_usdt_total"]
+    assert 0 < e["kill_rules"]["max_daily_loss_fraction"] < e["kill_rules"]["max_total_loss_fraction"] <= 0.25
+    assert e["sim_check"]["selected"] in e["sim_check"]["options"]
+
+
 def test_operational_failures(repo):
     now = START + timedelta(days=3)
     logs = [

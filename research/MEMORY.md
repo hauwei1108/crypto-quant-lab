@@ -1,6 +1,6 @@
 # Research Memory
 
-Last updated: 2026-10-20
+Last updated: 2026-10-21
 
 > 規則見 `.claude/skills/research-memory/SKILL.md`。事實必須引用 run_id；沒有 run_id 的都是假說。
 
@@ -187,6 +187,13 @@ Last updated: 2026-10-20
   - 新增 `research.py holdout <run_id> --confirm-holdout`（比對 sha256、交易對、成本；任何 holdout 結果存在後拒絕再跑）與 SSM 動作 `holdout`（參數 `sourceRun`）。
   - 代價：用完之後，所有策略都沒有乾淨的 holdout；之後要升級 Paper 的策略需要人類另定新的檢驗資料。
   - **後續（同日）：人類在決策卡選「保留不跑」**，理由是原卡片沒說明跑完 holdout 就用掉，而且規則 9 規定 holdout 只用於 Paper 升級候選，H14 不是候選。H14 **沒有**跑 holdout，holdout 仍未使用（第 6 節）。登記文件標為「已登記、未執行」；`research.py holdout` 與 SSM 動作保留給之後的候選（CloudFormation stack 尚未更新到含 `holdout` 動作的版本，用之前要先更新）。
+
+- 2026-10-21：**人類在 thread 打字同意開「小額實盤實驗」這條路**（「網上對合格策略的定義」的建議），交易所用 Bitget。規則改在 `live/live_gates.json` 新增 `experiment_l1`，CLAUDE.md 規則 1 要加例外條款；這兩項是放寬門檻與改絕對規則，**要人類在 PR 明確同意才 merge**。
+  - 理由：個人交易者不等統計顯著才上真錢（Sharpe 1 要證明到 t = 2 約需 4 年資料），而是用「小錢、時間、事先寫好的停損規則」。H14、H15 只敗日均 CI 下界，其餘六關過。這筆錢是**買資料**（實際成交、滑價、手續費、對帳），不是投資已證明的策略。
+  - 不變的：研究判定仍是 FAIL、`validation_gates.json` 不動、`paper_to_l1`（PASS 路線）不動、holdout 不用、這條路不加碼。
+  - 事先寫死（看任何實盤資料前）：每 bot 一個 Bitget 現貨子帳戶、≤ 100 USDT、合計 ≤ 200；累計虧損 25% 全平停機、實驗判 FAIL、同版本不再上真錢；24 小時虧損 5% 停新倉 24 小時；任一下單錯誤或對帳不一致停新倉；30 筆後平均滑價 > 0.20%/邊就停；90 天或 30 筆後檢討。
+  - 模擬檢查長度由人類在 PR 選：A = 60 天且 30 筆（原規則），B = 14 天且 10 筆的 Bitget dry-run 工程檢查（Claude 建議）。
+  - 已知差異：回測用 Binance 資料與 0.10%/邊手續費；Bitget 沒有 DASH/USDT（只剩 23 對）、多個小幣深度很淺、公開 API 列的費率是 0.10–0.20%（帳戶實際費率 NOT VERIFIED）。實驗結果只代表 Bitget 上的這個版本。
 
 ## 6. Holdout 使用紀錄
 
