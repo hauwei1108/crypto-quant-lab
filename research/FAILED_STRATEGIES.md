@@ -366,3 +366,16 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - The catch-up effect looks real and stable (gross ~0.27–0.29% per trade in both periods, ~51–53% win rate, 3392 IS / 762 OOS trades), but it is smaller than taker costs: at 0.1%/side it nets +2% OOS, at 0.2%/side it loses 4%.
   - Only lower costs (maker fills, fee discounts) could change this, and at stress costs it is negative; not something to tune on this OOS.
   - **Decision: dead end** at retail taker costs. Note for the future: the edge exists but is about 0.1% per trade too thin.
+
+## 20261021-134722_CsReversalLsV1 — CsReversalLsV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H22 pre-registered, run once: perps 4h, daily long 4 worst and short 4 best 7-day returns, exit past rank 6, 1x; OOS daily-mean CI lower above 0 at 0.15% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-134722_CsReversalLsV1/summary.md](runs/20261021-134722_CsReversalLsV1/summary.md)
+- Failed gates:
+  - oos_profit_factor: 1.0210082492324226 not >= 1.1
+  - oos_stress_fee_profit_total: -0.17466580768 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0005605914155261317 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry): _pending_
