@@ -378,4 +378,24 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - oos_stress_fee_profit_total: -0.17466580768 not > 0.0
   - oos_bootstrap_daily_mean_ci_lower: -0.0005605914155261317 not > 0.0
   - oos_to_is_daily_sharpe_ratio: None not >= 0.3
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - Pre-registered checks: M1 FAIL (IS −54.4%, daily Sharpe −0.61, max DD 61%); M2 FAIL (top 10 OOS trades = 352% of OOS profit); M3 FAIL (IS short side −670 USDT; OOS short side +10.5 at base cost, −124 under stress).
+  - Long side (buy 7-day losers) was mildly positive in both periods (gross ~0.26% per trade, IS +126, OOS +81 USDT at base cost) but does not survive stress costs (OOS −51). Shorting 7-day winners lost heavily in 2020–21 when winners kept running.
+  - Third time a short leg on this 20-perp pool fails (H16 momentum, H17 funding, H22 reversal; H19's short side also lost IS). Cross-sectional long-short on these coins is not market neutral in practice: the short side carries the bull-market squeeze risk.
+  - **Decision: dead end**; no V2 on the same OOS.
+
+## 20261021-135032_IdioJumpFadeV1 — IdioJumpFadeV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H23 pre-registered, run once: perps 1h, fade a coin 1h move of 4% or more while BTC moves 0.5% or less, exit at half retrace or 12h, 1x; OOS daily-mean CI lower above 0 at 0.15% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-135032_IdioJumpFadeV1/summary.md](runs/20261021-135032_IdioJumpFadeV1/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -9.373961737166149e-06 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - Closest run so far on OOS: 5 of 7 gates pass (489 trades, +13.2%, PF 1.15, max DD 6.5%, daily Sharpe 0.95, +4.5% under 0.15%/side stress), the daily-mean CI lower bound is −0.09 bp/day (essentially 0). But IS loses: −7.8%, daily Sharpe −0.18, so the OOS/IS gate fails automatically.
+  - Pre-registered checks: M1 FAIL (IS daily Sharpe < 0); M2 FAIL (top 10 OOS trades = 79% of OOS profit); M3 PASS in OOS only (long +49, short +84 USDT; average gross 0.42% > 0.3%), but in IS both sides lost (long −56, short −22; gross 0.05%).
+  - Trade count fell from 1,557 IS to 489 OOS: 4% coin-specific hours were common in 2020–22 and rarer after. The fade worked in the calmer 2023–25 market and not in the wilder one; nothing in the rule tells the two apart in advance.
+  - OOS profit spread over many pairs (ONT +43, ZEC +32, QTUM +27 … NEO −58, TRX −28), so it is not one coin.
+  - **Decision: FAIL, no V2 on this OOS** (pre-registered). The IS loss means the effect is not established; a regime-conditioned version would be fitted to this OOS. If revisited, only as a fresh pre-registration judged on data after 2026-10-01 (forward), never on this OOS.
