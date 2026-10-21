@@ -2,11 +2,13 @@
 
 Freqtrade 加密貨幣量化**研究**專案。目標是可重複、可稽核的研究流程：
 資料下載 → 回測 → Hyperopt（樣本內）→ 樣本外驗證 → 統計 gate → 研究紀錄。
-本專案**只做 Dry-run / Paper Trading**，永遠不做實盤。
+本專案**預設只做 Dry-run / Paper Trading**。唯一例外是絕對規則 1 底下的「小額實盤實驗」（買資料，不是投資）。
 
 ## 絕對規則（違反任何一條都必須停止並回報）
 
 1. **永遠 Dry-run，不加槓桿**：所有 config `dry_run: true`；`trading_mode` 只能是 `spot`，或 `futures` 搭配 `margin_mode: isolated`（研究多空用，2026-10-20 人類同意）。期貨策略的 `leverage()` 只能回傳 1。不得啟用 Live Trading，不得加入真實交易所 API Key。
+   - **唯一例外：小額實盤實驗**（2026-10-21 人類授權；門檻與砍掉規則見 `live/live_gates.json` 的 `experiment_l1`、流程見 `live/README.md`）。範圍只限 `experiment_l1.candidates` 裡的凍結策略、Bitget **現貨**、每個 bot 一個專用子帳戶、每個 bot ≤ 100 USDT、合計 ≤ 200 USDT、不加槓桿、API 金鑰不開提幣並綁 EC2 IP。這條路的研究判定仍是 FAIL，不得改標或宣稱策略已證明有效；不得加碼。
+   - git 裡所有 config 仍然是 `dry_run: true`、沒有金鑰。轉成真錢的開關（`FREQTRADE__DRY_RUN=false`）與金鑰**只存在 AWS SSM Parameter Store**，由人類本人建立。AI 不得建立、讀取、輸出或轉貼金鑰，不得替人類寫入這個開關。AI 可以寫監控、風控、報表與 dry-run 部署，也可以在砍掉規則觸發或人類要求時停掉實盤 bot。
 2. **不提交機密**：密碼、Token、JWT、API Key、`.env` 一律不進 git。需要時用環境變數 `FREQTRADE__...` 在 EC2 上注入。
 3. **不修改 Freqtrade 核心**：只用官方 Docker image `freqtradeorg/freqtrade:2026.9`（CI 用 `freqtrade==2026.9`）。不 fork、不 patch、不 monkeypatch（`tests/offline_markets.py` 僅限測試）。
 4. **不碰 AI Quant Lab**：EC2 上只能動 `/opt/crypto-quant-lab`。不得執行影響其他容器的指令（`docker system prune`、`docker stop $(docker ps -q)`、對其他 compose project 的 `down/restart`）。
@@ -39,7 +41,8 @@ research/
 paper/                        凍結的 Paper Trading 策略（僅人類修改）
 forward/                      dry-run 前向測試 bot 的凍結策略（BOTS.json 登記；H14 在 forward/，H15、H16 在 forward/h15、h16）；EC2 compose project cql-forward*，不是 Paper 升級
 docker-compose.forward*.yml   前向測試 bot，一個 bot 一個檔（常駐、FreqUI 只綁 127.0.0.1:8082–8084、768 MiB / 0.5 CPU）
-live/live_gates.json          模擬 → 實盤升級門檻（scripts/live_readiness.py 檢查）
+live/live_gates.json          模擬 → 實盤升級門檻與小額實驗門檻 experiment_l1（scripts/live_readiness.py 檢查）
+live/README.md                小額實盤實驗：範圍、砍掉規則、金鑰流程（金鑰只在 SSM，不進 git）
 deploy/                       AWS OIDC + SSM 部署規格（尚未啟用）
 tests/                        pytest：策略契約、lookahead、smoke backtest、pipeline e2e、安全檢查
 ```
