@@ -1,0 +1,30 @@
+# Forward-test (dry-run) bot for the strategy frozen in forward/h15/FORWARD_LOCK.json.
+# Separate from /opt/freqtrade (paper trading + FreqUI, human-only) and from
+# AI Quant Lab:
+#   - own compose project, no published ports, api_server disabled (block absent)
+#   - mounts only this repo's forward/ directory (runtime state is gitignored)
+#   - dry_run=true, spot, no exchange keys (check_safety.py enforces it)
+#   - resource caps sized for a shared t4g.medium (4 GiB)
+# Started/stopped only by the CQL-Research SSM actions forward-start / forward-stop.
+name: cql-forward-h15
+
+services:
+  freqtrade:
+    image: freqtradeorg/freqtrade:2026.9
+    restart: unless-stopped
+    working_dir: /freqtrade
+    volumes:
+      - ./forward/h15/runtime:/freqtrade/user_data
+      - ./forward/h15/strategies:/freqtrade/forward_strategies:ro
+      - ./forward/h15/config.forward.json:/freqtrade/config.forward.json:ro
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    command: ["trade", "--config", "/freqtrade/config.forward.json", "--strategy", "TurtleRegimeV2",
+              "--strategy-path", "/freqtrade/forward_strategies",
+              "--logfile", "/freqtrade/user_data/logs/freqtrade.log"]

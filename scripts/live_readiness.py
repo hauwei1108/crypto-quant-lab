@@ -196,7 +196,7 @@ def evaluate(
         )
     )
     if started is None:
-        out.append(gate("bot_started", "NOT VERIFIED", None, "forward/runtime/started_at exists"))
+        out.append(gate("bot_started", "NOT VERIFIED", None, "<runtime>/started_at exists"))
     out.append(
         gate("min_days", "PASS" if days >= g["min_days"] else "FAIL", round(days, 1), f">= {g['min_days']}")
     )
@@ -287,8 +287,7 @@ def evaluate(
             )
         )
 
-    results = {x["result"] for x in out}
-    verdict = "FAIL" if "FAIL" in results else "NOT VERIFIED" if "NOT VERIFIED" in results else "PASS"
+    verdict = overall([x["result"] for x in out])
     return {
         "generated_at_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "strategy": f"{lock['strategy']} v{lock['version']}",
@@ -306,19 +305,22 @@ def evaluate(
     }
 
 
-def render(rep: Dict[str, Any]) -> str:
+def overall(verdicts: List[str]) -> str:
+    results = set(verdicts)
+    return "FAIL" if "FAIL" in results else "NOT VERIFIED" if "NOT VERIFIED" in results else "PASS"
+
+
+def render_bot(rep: Dict[str, Any]) -> List[str]:
     lines = [
-        f"# Forward test report {rep['generated_at_utc'][:10]}",
+        f"## {rep['strategy']}",
         "",
-        f"- **Strategy:** {rep['strategy']} (frozen from `{rep['source_run_id']}`)",
+        f"- **Frozen from:** `{rep['source_run_id']}`",
         f"- **Started:** {rep['started_at_utc'] or 'not started'} · **days:** {rep['days']}",
         f"- **Closed trades:** {rep['closed_trades']} · **open:** {rep['open_trades']}",
         f"- **Dry-run return:** {rep['paper_return'] * 100:.2f}%"
         f" · **max DD:** {rep['paper_max_drawdown'] * 100:.2f}%",
         f"- **P -> L1 verdict:** {rep['verdict']}"
         + ("" if rep["promotion_eligible"] else " (not a promotion candidate: research verdict is not PASS)"),
-        "",
-        "Dry-run fills are simulated; this is evidence about signals and drawdown, not live execution.",
         "",
         "| Gate | Result | Value | Rule |",
         "|---|---|---|---|",
@@ -329,7 +331,7 @@ def render(rep: Dict[str, Any]) -> str:
     if rep["recent_trades"]:
         lines += [
             "",
-            "## Last closed trades",
+            "### Last closed trades",
             "",
             "| Pair | Open | Close | Profit | Exit |",
             "|---|---|---|---|---|",
@@ -339,43 +341,85 @@ def render(rep: Dict[str, Any]) -> str:
                 f"| {t['pair']} | {t['open_date'][:16]} | {t['close_date'][:16]} | "
                 f"{t['profit_ratio'] * 100:.2f}% | {t['exit_reason']} |"
             )
-    return "\n".join(lines) + "\n"
+    return lines + [""]
+
+
+def render(report: Dict[str, Any]) -> str:
+    lines = [
+        f"# Forward test report {report['generated_at_utc'][:10]}",
+        "",
+        "All forward bots side by side, judged on the same pre-registered gates. Dry-run fills are",
+        "simulated; this is evidence about signals and drawdown, not live execution.",
+        "",
+        "| Bot | Started | Days | Closed | Open | Return | Max DD | Verdict |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for rep in report["bots"]:
+        lines.append(
+            f"| {rep['strategy']} | {(rep['started_at_utc'] or 'not started')[:16]} | {rep['days']} | "
+            f"{rep['closed_trades']} | {rep['open_trades']} | {rep['paper_return'] * 100:.2f}% | "
+            f"{rep['paper_max_drawdown'] * 100:.2f}% | {rep['verdict']} |"
+        )
+    lines.append("")
+    for rep in report["bots"]:
+        lines += render_bot(rep)
+    return "\n".join(lines)
+
+
+def load_bots(repo: Path, only: Optional[str]) -> Dict[str, Dict[str, str]]:
+    registry = repo / "forward" / "BOTS.json"
+    if registry.is_file():
+        bots = json.loads(registry.read_text(encoding="utf-8"))
+    else:
+        bots = {"default": {"lock": "forward/FORWARD_LOCK.json", "runtime": "forward/runtime"}}
+    if only:
+        if only not in bots:
+            raise SystemExit(f"unknown forward bot {only!r}; known: {', '.join(bots)}")
+        bots = {only: bots[only]}
+    return bots
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--repo", default=str(REPO_ROOT))
-    p.add_argument("--lock", default="forward/FORWARD_LOCK.json")
+    p.add_argument("--bot", help="strategy name from forward/BOTS.json (default: every bot)")
     p.add_argument("--gates", default="live/live_gates.json")
-    p.add_argument(
-        "--runtime", default="forward/runtime", help="bot user_data dir (sqlite, logs, started_at)"
-    )
     p.add_argument("--now", help="ISO timestamp (tests); default: current UTC time")
     p.add_argument("--out", help="directory for report.json and report.md")
     args = p.parse_args(argv)
     repo = Path(args.repo)
-    runtime = repo / args.runtime
     now = utc(args.now) if args.now else datetime.now(timezone.utc)
-    lock = json.loads((repo / args.lock).read_text(encoding="utf-8"))
-    rep = evaluate(
-        repo,
-        repo / args.lock,
-        repo / args.gates,
-        runtime / lock["db_file"],
-        runtime / "logs",
-        runtime / "started_at",
-        now,
-    )
-    md = render(rep)
+    reps = []
+    for bot in load_bots(repo, args.bot).values():
+        lock_path = repo / bot["lock"]
+        runtime = repo / bot["runtime"]
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        reps.append(
+            evaluate(
+                repo,
+                lock_path,
+                repo / args.gates,
+                runtime / lock["db_file"],
+                runtime / "logs",
+                runtime / "started_at",
+                now,
+            )
+        )
+    report = {
+        "generated_at_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "verdict": overall([r["verdict"] for r in reps]),
+        "bots": reps,
+    }
+    md = render(report)
     if args.out:
         out = Path(args.out)
         out.mkdir(parents=True, exist_ok=True)
         (out / "report.json").write_text(
-            json.dumps(rep, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+            json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
         (out / "report.md").write_text(md, encoding="utf-8")
     print(md)
-    return VERDICT_EXIT[rep["verdict"]]
+    return VERDICT_EXIT[report["verdict"]]
 
 
 if __name__ == "__main__":

@@ -163,3 +163,68 @@ def test_safety_enforces_forward_lock(repo):
     cfg = json.loads(cfg_path.read_text())
     cfg_path.write_text(json.dumps(dict(cfg, api_server={"enabled": True})))
     assert run_checks(repo), "modified forward config must fail"
+
+
+BOTS = json.loads((REPO_ROOT / "forward" / "BOTS.json").read_text())
+
+
+@pytest.mark.parametrize("name", sorted(BOTS))
+def test_every_forward_bot_frozen_from_its_run(name):
+    lock = json.loads((REPO_ROOT / BOTS[name]["lock"]).read_text())
+    run = json.loads((REPO_ROOT / "research" / "runs" / lock["source_run_id"] / "run.json").read_text())
+    assert lock["strategy"] == name == run["strategy"]["name"]
+    strat = (REPO_ROOT / lock["strategy_file"]).read_bytes()
+    assert hashlib.sha256(strat).hexdigest() == run["strategy"]["sha256"]
+    assert lock["research_verdict"] == run["verdict"] and not lock["promotion_eligible"]
+    fwd = json.loads((REPO_ROOT / lock["config"]).read_text())
+    base = "config.research.futures.json" if fwd["trading_mode"] == "futures" else "config.research.json"
+    research = json.loads((REPO_ROOT / "user_data" / base).read_text())
+    assert fwd["dry_run"] is True and "api_server" not in fwd
+    for key in ("trading_mode", "stake_currency", "stake_amount", "max_open_trades", "dry_run_wallet"):
+        assert fwd[key] == research[key], key
+    assert fwd.get("margin_mode") == research.get("margin_mode")
+    assert fwd["exchange"]["pair_whitelist"] == research["exchange"]["pair_whitelist"]
+    compose = (REPO_ROOT / BOTS[name]["compose"]).read_text()
+    assert f'"--strategy", "{name}"' in compose and f"name: {BOTS[name]['project']}\n" in compose
+    assert f"./{BOTS[name]['runtime']}:/freqtrade/user_data" in compose
+
+
+def test_cli_reports_every_bot_side_by_side(tmp_path):
+    rc = main(["--now", "2026-10-21T03:00:00Z", "--out", str(tmp_path)])
+    rep = json.loads((tmp_path / "report.json").read_text())
+    assert rc == 1 and rep["verdict"] == "FAIL"
+    assert [b["strategy"].split()[0] for b in rep["bots"]] == list(BOTS)
+    md = (tmp_path / "report.md").read_text()
+    assert md.count("## ") >= len(BOTS) and "| Bot | Started |" in md
+    with pytest.raises(SystemExit):
+        main(["--bot", "EmaTrendV1"])
+
+
+@pytest.fixture
+def full_repo(tmp_path):
+    for rel in ["forward", "live", "paper", "user_data"]:
+        shutil.copytree(REPO_ROOT / rel, tmp_path / rel, ignore=shutil.ignore_patterns("runtime", "data"))
+    for f in REPO_ROOT.glob("docker-compose*.yml"):
+        shutil.copy(f, tmp_path / f.name)
+    for bot in BOTS.values():
+        run = json.loads((REPO_ROOT / bot["lock"]).read_text())["source_run_id"]
+        shutil.copytree(REPO_ROOT / "research" / "runs" / run, tmp_path / "research" / "runs" / run)
+    return tmp_path
+
+
+def test_safety_enforces_bot_registry(full_repo):
+    assert run_checks(full_repo) == []
+    extra = full_repo / "forward" / "h16" / "strategies" / "Other.py"
+    extra.write_text("x = 1\n")
+    assert run_checks(full_repo), "unlocked file next to a registered bot must fail"
+    extra.unlink()
+    registry = full_repo / "forward" / "BOTS.json"
+    bots = json.loads(registry.read_text())
+    registry.write_text(json.dumps({k: v for k, v in bots.items() if k != "TurtleRegimeV2"}))
+    assert any("not registered" in p for p in run_checks(full_repo))
+    registry.write_text(json.dumps(dict(bots, TurtleRegimeV2=dict(bots["TurtleRegimeV2"], project="other"))))
+    assert run_checks(full_repo), "compose project outside cql-forward* must fail"
+    registry.write_text(json.dumps(bots))
+    compose = full_repo / bots["CsMomentumLsV1"]["compose"]
+    compose.write_text(compose.read_text().replace('"CsMomentumLsV1"', '"TurtleRegimeV2"'))
+    assert run_checks(full_repo), "compose must run the registered strategy"

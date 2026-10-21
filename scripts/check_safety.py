@@ -8,7 +8,7 @@ Enforces the non-negotiables from CLAUDE.md:
   * docker compose files publish no ports except on 127.0.0.1 and only mount
     paths inside this repo (never /opt/freqtrade, AI Quant Lab, docker.sock)
   * the paper-trading strategy matches paper/PAPER_LOCK.json
-  * the forward-test bot's strategy and config match forward/FORWARD_LOCK.json,
+  * every forward-test bot in forward/BOTS.json matches its FORWARD_LOCK.json,
     its api_server stays disabled (absent or enabled=false), and it is never marked promotion-eligible
     unless its source research run is PASS
 
@@ -22,7 +22,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import List
+from typing import Dict, List
 
 SKIP_DIRS = {
     ".git", ".venv", "venv", "__pycache__", ".pytest_cache", "node_modules",
@@ -155,13 +155,51 @@ def check_paper_lock(root: Path) -> List[str]:
     return problems
 
 
+def forward_bots(root: Path) -> Dict[str, Dict[str, str]]:
+    """Forward-test bots: forward/BOTS.json, or the single original H14 bot."""
+    registry = root / "forward" / "BOTS.json"
+    if registry.is_file():
+        return json.loads(registry.read_text(encoding="utf-8"))
+    if (root / "forward" / "FORWARD_LOCK.json").is_file():
+        return {"": {"lock": "forward/FORWARD_LOCK.json"}}
+    return {}
+
+
 def check_forward_lock(root: Path) -> List[str]:
-    lock_path = root / "forward" / "FORWARD_LOCK.json"
+    problems = []
+    bots = forward_bots(root)
+    registered = {b.get("lock") for b in bots.values()}
+    for lock_file in sorted((root / "forward").rglob("FORWARD_LOCK.json")) if bots else []:
+        rel = str(lock_file.relative_to(root))
+        if rel not in registered:
+            problems.append(f"{rel} is not registered in forward/BOTS.json")
+    for name, bot in bots.items():
+        problems.extend(check_one_forward_bot(root, name, bot))
+    return problems
+
+
+def check_one_forward_bot(root: Path, name: str, bot: Dict[str, str]) -> List[str]:
+    lock_rel = str(bot.get("lock"))
+    lock_path = root / lock_rel
     if not lock_path.is_file():
-        return []
+        return [f"forward bot {name}: lock {lock_rel} missing"]
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
     problems = []
-    strategies = root / "forward" / "strategies"
+    if name and lock.get("strategy") != name:
+        problems.append(f"{lock_rel}: strategy {lock.get('strategy')!r} != BOTS.json key {name!r}")
+    if name:
+        compose = root / str(bot.get("compose"))
+        text = compose.read_text(encoding="utf-8") if compose.is_file() else ""
+        if f'"--strategy", "{name}"' not in text or f"name: {bot.get('project')}\n" not in text:
+            problems.append(
+                f"forward bot {name}: {bot.get('compose')} must run --strategy {name} "
+                f"as compose project {bot.get('project')}"
+            )
+        if not str(bot.get("project", "")).startswith("cql-forward") or not str(
+            bot.get("runtime", "")
+        ).startswith("forward/"):
+            problems.append(f"forward bot {name}: project must be cql-forward*, runtime under forward/")
+    strategies = (root / str(lock.get("strategy_file"))).parent
     locked = {lock.get("strategy_file"): "sha256", lock.get("config"): "config_sha256"}
     if strategies.is_dir():
         for p in sorted(strategies.iterdir()):
@@ -173,7 +211,7 @@ def check_forward_lock(root: Path) -> List[str]:
         if not rel or not path.is_file():
             problems.append(f"locked forward-test file {rel} missing")
         elif hashlib.sha256(path.read_bytes()).hexdigest() != lock.get(key):
-            problems.append(f"{rel} sha256 does not match FORWARD_LOCK.json {key} (frozen version modified)")
+            problems.append(f"{rel} sha256 does not match {lock_rel} {key} (frozen version modified)")
     cfg_path = root / str(lock.get("config"))
     if cfg_path.is_file():
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
@@ -182,13 +220,11 @@ def check_forward_lock(root: Path) -> List[str]:
     run_json = root / "research" / "runs" / str(lock.get("source_run_id")) / "run.json"
     verdict = json.loads(run_json.read_text(encoding="utf-8")).get("verdict") if run_json.is_file() else None
     if verdict is None:
-        problems.append(f"FORWARD_LOCK.json source_run_id {lock.get('source_run_id')} has no run record")
+        problems.append(f"{lock_rel} source_run_id {lock.get('source_run_id')} has no run record")
     elif verdict != lock.get("research_verdict"):
-        problems.append(
-            f"FORWARD_LOCK.json research_verdict {lock.get('research_verdict')!r} != run {verdict!r}"
-        )
+        problems.append(f"{lock_rel} research_verdict {lock.get('research_verdict')!r} != run {verdict!r}")
     if lock.get("promotion_eligible") and verdict != "PASS":
-        problems.append("FORWARD_LOCK.json promotion_eligible requires a PASS source run")
+        problems.append(f"{lock_rel} promotion_eligible requires a PASS source run")
     return problems
 
 
