@@ -8,6 +8,13 @@
 | H14 | TsMomentumV3 v1.0.0 | `20261020-074142_TsMomentumV3` | FAIL（只差日均 CI 下界 −1.94 bp/天） | 24 幣現貨 | `forward/`（`cql-forward`） |
 | H15 | TurtleRegimeV2 v1.0.0 | `20261020-074339_TurtleRegimeV2` | FAIL（只差日均 CI 下界 −1.33 bp/天） | 24 幣現貨 | `forward/h15/`（`cql-forward-h15`） |
 | H16 | CsMomentumLsV1 v1.0.0 | `20261020-081355_CsMomentumLsV1` | FAIL（7 項 gate 錯 6 項） | 20 個 USDT-M 永續，多空中性，1 倍隔離 | `forward/h16/`（`cql-forward-h16`） |
+| H14-Bitget | TsMomentumV3 v1.0.0（同一個檔） | `20261020-074142_TsMomentumV3` | FAIL | **Bitget** 23 幣現貨、100 USDT | `forward/bitget-h14/`（`cql-forward-bitget-h14`，8085） |
+| H15-Bitget | TurtleRegimeV2 v1.0.0（同一個檔） | `20261020-074339_TurtleRegimeV2` | FAIL | **Bitget** 23 幣現貨、100 USDT | `forward/bitget-h15/`（`cql-forward-bitget-h15`，8086） |
+
+兩個 Bitget bot（2026-10-21）是小額實盤實驗（`live/live_gates.json` 的 `experiment_l1`）的**工程檢查**：同一個凍結策略檔，在要上真錢的交易所先 dry-run，
+滿 14 天且 ≥ 10 筆平倉、0 錯誤（使用者選的 sim check B）才可能轉真錢。和 Binance forward bot 的差異只有交易所（Bitget 沒有 DASH/USDT，剩 23 對）與
+`dry_run_wallet` 100 USDT（每個 bot 的實盤上限）。仍是 dry-run、沒有金鑰；`BOTS.json` 用 `TsMomentumV3Bitget` 這類名稱當 key，`strategy` 欄位指向實際策略。
+`live_readiness.py` 的「Small-money experiment track」區塊就是這兩個 bot 的判定。
 
 三個 bot 2026-10-21 一起事先登記：同樣的 gate、報告並列，**不能事後挑看起來最好的那個**（三個一起看就是多重比較，
 任何一個「看起來不錯」都要打折）。H16 研究上沒有 edge，放上來是當對照組，看前向資料是否和回測一樣差。

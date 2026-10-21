@@ -1,0 +1,36 @@
+# Bitget spot dry-run (small live experiment engineering check) for the strategy frozen in forward/bitget-h14/FORWARD_LOCK.json.
+# Separate from /opt/freqtrade (paper trading + FreqUI, human-only) and from
+# AI Quant Lab:
+#   - own compose project, FreqUI/API only on 127.0.0.1:8085 (reached through Cloudflare Tunnel + Access)
+#   - mounts only this repo's forward/ directory (runtime state is gitignored)
+#   - dry_run=true, spot, no exchange keys (check_safety.py enforces it)
+#   - resource caps sized for a shared t4g.medium (4 GiB)
+# Started/stopped only by the CQL-Research SSM actions forward-start / forward-stop.
+name: cql-forward-bitget-h14
+
+services:
+  freqtrade:
+    image: freqtradeorg/freqtrade:2026.9
+    restart: unless-stopped
+    working_dir: /freqtrade
+    volumes:
+      - ./forward/bitget-h14/runtime:/freqtrade/user_data
+      - ./forward/bitget-h14/strategies:/freqtrade/forward_strategies:ro
+      - ./forward/bitget-h14/config.forward.json:/freqtrade/config.forward.json:ro
+    # API password, JWT secret and ws token: generated on EC2 by forward-start,
+    # never in git (forward/runtime/ is gitignored).
+    env_file:
+      - ./forward/runtime/api.env
+    ports:
+      - "127.0.0.1:8085:8080"
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    command: ["trade", "--config", "/freqtrade/config.forward.json", "--strategy", "TsMomentumV3",
+              "--strategy-path", "/freqtrade/forward_strategies",
+              "--logfile", "/freqtrade/user_data/logs/freqtrade.log"]

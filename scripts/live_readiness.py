@@ -366,6 +366,14 @@ def overall(verdicts: List[str]) -> str:
     return "FAIL" if "FAIL" in results else "NOT VERIFIED" if "NOT VERIFIED" in results else "PASS"
 
 
+def bot_label(rep: Dict[str, Any]) -> str:
+    """Registry key plus strategy when they differ (e.g. the Bitget copy of a strategy)."""
+    bot = rep.get("bot")
+    if not bot or rep["strategy"].split()[0] == bot:
+        return rep["strategy"]
+    return f"{bot} ({rep['strategy']})"
+
+
 def gate_row(x: Dict[str, Any]) -> str:
     value = json.dumps(x["value"], ensure_ascii=False) if not isinstance(x["value"], str) else x["value"]
     return f"| {x['gate']} | {x['result']} | {value} | {x['rule']} |"
@@ -373,7 +381,7 @@ def gate_row(x: Dict[str, Any]) -> str:
 
 def render_bot(rep: Dict[str, Any]) -> List[str]:
     lines = [
-        f"## {rep['strategy']}",
+        f"## {bot_label(rep)}",
         "",
         f"- **Frozen from:** `{rep['source_run_id']}`",
         f"- **Started:** {rep['started_at_utc'] or 'not started'} · **days:** {rep['days']}",
@@ -428,7 +436,7 @@ def render(report: Dict[str, Any]) -> str:
     ]
     for rep in report["bots"]:
         lines.append(
-            f"| {rep['strategy']} | {(rep['started_at_utc'] or 'not started')[:16]} | {rep['days']} | "
+            f"| {bot_label(rep)} | {(rep['started_at_utc'] or 'not started')[:16]} | {rep['days']} | "
             f"{rep['closed_trades']} | {rep['open_trades']} | {rep['paper_return'] * 100:.2f}% | "
             f"{rep['paper_max_drawdown'] * 100:.2f}% | {rep['verdict']} | "
             f"{rep['experiment']['verdict'] if rep.get('experiment') else '-'} |"
@@ -463,21 +471,21 @@ def main(argv: Optional[List[str]] = None) -> int:
     repo = Path(args.repo)
     now = utc(args.now) if args.now else datetime.now(timezone.utc)
     reps = []
-    for bot in load_bots(repo, args.bot).values():
+    for name, bot in load_bots(repo, args.bot).items():
         lock_path = repo / bot["lock"]
         runtime = repo / bot["runtime"]
         lock = json.loads(lock_path.read_text(encoding="utf-8"))
-        reps.append(
-            evaluate(
-                repo,
-                lock_path,
-                repo / args.gates,
-                runtime / lock["db_file"],
-                runtime / "logs",
-                runtime / "started_at",
-                now,
-            )
+        rep = evaluate(
+            repo,
+            lock_path,
+            repo / args.gates,
+            runtime / lock["db_file"],
+            runtime / "logs",
+            runtime / "started_at",
+            now,
         )
+        rep["bot"] = name
+        reps.append(rep)
     report = {
         "generated_at_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "verdict": overall([r["verdict"] for r in reps]),
