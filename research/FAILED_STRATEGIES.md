@@ -457,3 +457,13 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Win rate 53–55% but losses larger; ~18–20 trades/day, so the stress fee alone moves OOS from −48% to −82%. A model prediction above 0.6% does not translate into a realised 24h return above the 0.2% round trip: with 90 days of overlapping 24h labels per pair (~90 independent samples) the model fits noise. Exits: 60% prediction < 0, 36% time stop, 4% stop loss (OOS).
   - No pair stands out (best OOS ALGO/XRP/FET +2–3% of the account each, worst ATOM/ETC/KAVA −5–6%).
   - **Decision: FAIL, no V2** (pre-registered: no feature/threshold/model/window tweaks). Generic per-pair return forecasting from price/volume features is a dead end on this pool and these costs. FreqAI gets at most one more, materially different, separately pre-registered hypothesis (e.g. a model that only filters entries of an existing simple signal such as H14).
+
+## 20261022-050724_BreadthThrustV1 — BreadthThrustV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H28 breadth thrust: share of 24 pairs above 20d SMA goes from 25% or less to 75% or more within 10 days, hold all pairs up to 20 days; daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261022-050724_BreadthThrustV1/summary.md](runs/20261022-050724_BreadthThrustV1/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -0.0008815631567547957 not > 0.0
+- Analysis (why it failed, what to try or never retry): _pending_
