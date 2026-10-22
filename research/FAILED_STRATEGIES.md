@@ -490,3 +490,22 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Mechanism: the pool is held when 7-day vol is below its 30-day median, so it is in the market when a crash starts and only exits a day or more after vol has jumped, i.e. after the drop (215 IS and 91 OOS trades hit the −20% stop). The strong up-legs come with high volatility (2020–21, 2023-10, 2024-11), exactly when the rule is flat. Moreira & Muir's equity result relies on vol being persistent and unrelated to future mean return; in crypto high vol is two-sided and the upside is in it.
   - M1 PASS only nominally (IS daily Sharpe 0.38, far below buy & hold); M3 FAIL (worse return and, in IS, a deeper drawdown than buy & hold). OOS: 37 switches, 7 of 22 months positive.
   - **Decision: FAIL, no V2** (pre-registered). Do not retry market vol-timing of a long-only pool (other windows, thresholds, vol-scaled sizing) on this OOS.
+
+## 20261022-070442_QuickRevertV1 — QuickRevertV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H31 high win rate: 24 pairs 4h, buy RSI(2) under 10 above SMA200, take profit 3%, stop loss 6%, 5 day time stop; net expectancy per trade and daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261022-070442_QuickRevertV1/summary.md](runs/20261022-070442_QuickRevertV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.161523364 not > 0.0
+  - oos_profit_factor: 0.9000035034676066 not >= 1.1
+  - oos_max_drawdown_account: 0.3052291882992435 not <= 0.25
+  - oos_stress_fee_profit_total: -0.2738038104200001 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0007344558089104491 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: -2.6109439851286194 not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: a high win rate, but not high enough for the payoff.** The fixed +3% / −6% payoff needs a 67.3% win rate to break even (realised: avg win +3.0%, avg loss −6.17% after fees). OOS won 64.9% of 1,774 trades (1,151 take-profits, 623 stop-losses, the 5-day time stop almost never fired), so the net expectancy is −0.22% per trade (−0.42% under stress fees): OOS −16.2%, PF 0.90, max DD 30.5%, while 24-pair buy & hold made +50.7%. IS won 68.0% for +0.07% per trade (+8.9% over 3.5 years vs buy & hold +272%), i.e. it was at break-even even in-sample. 6 of 7 gates FAIL.
+  - User-requested criteria (pre-registered): W1 win rate FAIL (64.9% < 65% and below the 67.3% break-even); W2 expectancy FAIL (both fee levels negative); W3 drawdown FAIL (30.5%); W4 worst day PASS (−4.9% of equity on 2024-10-01; up to 22 stop-losses closed the same day); W5 longest losing streak FAIL (21 trades in a row); W6 monthly FAIL (10 of 24 months positive); M1 nominal PASS (IS 68.0% vs 67.3% break-even).
+  - The "small wins, occasional big loss" profile is exactly what was produced; the problem is that a 3-point drop in win rate (68% → 65%) between IS and OOS flips the sign, and RSI(2) dips in an uptrend do not bounce +3% often enough on this pool.
+  - **Decision: FAIL, no V2** (pre-registered, outcome "high win rate but expectancy ≤ 0"). Together with H2 and H5 this closes the dip-buying family on this pool: different entries (Bollinger, RSI(14), RSI(2)) and exits (indicator, fixed TP/SL) all land at or below break-even after 0.1%/side fees. Do not retry other TP/SL ratios or RSI thresholds on this OOS.
