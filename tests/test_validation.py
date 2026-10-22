@@ -4,6 +4,7 @@ import json
 import random
 import statistics
 
+import pytest
 from conftest import REPO_ROOT
 
 from research import (
@@ -12,6 +13,7 @@ from research import (
     daily_returns,
     daily_sharpe,
     evaluate_gates,
+    yearly_returns,
 )
 
 GATES = json.loads((REPO_ROOT / "research" / "validation_gates.json").read_text())
@@ -123,3 +125,15 @@ def test_daily_sharpe_annualizes_with_sqrt_365():
     assert abs(daily_sharpe(r) - expected) < 1e-12
     assert daily_sharpe([0.0] * 10) is None
     assert daily_sharpe([0.01]) is None
+
+
+def test_yearly_returns_compound_on_realized_equity():
+    trades = [
+        {"close_date": "2021-03-01 00:00:00+00:00", "profit_abs": 100.0},
+        {"close_date": "2022-05-01 00:00:00+00:00", "profit_abs": -220.0},
+    ]
+    years = yearly_returns(trades, "2020-06-01 00:00:00", "2023-07-01 00:00:00", 1000.0)
+    assert list(years) == ["2020", "2021", "2022", "2023"]
+    assert years["2020"] == 0.0 and years["2023"] == 0.0
+    assert years["2021"] == pytest.approx(0.10)
+    assert years["2022"] == pytest.approx(-0.20)  # -220 on 1100 equity

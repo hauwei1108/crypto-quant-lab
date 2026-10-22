@@ -373,6 +373,9 @@ def summarize_stats(stats: Dict[str, Any], result_zip: Path) -> Dict[str, Any]:
         if r.get("key") != "TOTAL"
     }
     metrics["sharpe_daily"] = daily_sharpe(stage_daily_returns(stats))
+    metrics["yearly_returns"] = yearly_returns(
+        stats.get("trades", []), stats["backtest_start"], stats["backtest_end"], stats["starting_balance"]
+    )
     metrics["result_file"] = result_zip.name
     metrics["result_sha256"] = sha256_file(result_zip)
     return metrics
@@ -437,6 +440,29 @@ def daily_returns(trades: List[Dict[str, Any]], start: Any, end: Any, starting_b
         out.append(p / equity)
         equity += p
         day += timedelta(days=1)
+    return out
+
+
+def yearly_returns(
+    trades: List[Dict[str, Any]], start: Any, end: Any, starting_balance: float
+) -> Dict[str, float]:
+    """Realized return per calendar year (P&L booked on close day, as daily_returns).
+
+    Report only, not a gate: shows whether a result comes from one good or bad
+    year. Every year the backtest period touches is listed, 0 % if no trade closed.
+    """
+    first, last = int(str(start)[:4]), int(str(end)[:4])
+    pnl: Dict[int, float] = {}
+    for t in trades:
+        year = int(str(t["close_date"])[:4])
+        pnl[year] = pnl.get(year, 0.0) + float(t["profit_abs"])
+        last = max(last, year)
+    equity = float(starting_balance)
+    out = {}
+    for year in range(first, last + 1):
+        p = pnl.get(year, 0.0)
+        out[str(year)] = p / equity if equity > 0 else None
+        equity += p
     return out
 
 
@@ -630,6 +656,11 @@ def render_summary(rec: Dict[str, Any]) -> str:
             f"| {_num(m.get('sharpe'))} "
             f"| {_pct(m.get('market_change'))} |"
         )
+    yearly = {stage: m["yearly_returns"] for stage, m in rec["stages"].items() if m.get("yearly_returns")}
+    if yearly:
+        lines += ["", "## Returns by calendar year (report only, not a gate)", ""]
+        for stage, years in yearly.items():
+            lines.append(f"- {stage}: " + ", ".join(f"{y} {_pct(v)}" for y, v in years.items()))
     if rec.get("validation"):
         lines += ["", "## Validation gates", "", "| Gate | Value | Rule | Result |", "|---|---|---|---|"]
         for g in rec["validation"]["gates"]:
