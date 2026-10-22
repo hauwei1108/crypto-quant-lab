@@ -457,3 +457,36 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Win rate 53–55% but losses larger; ~18–20 trades/day, so the stress fee alone moves OOS from −48% to −82%. A model prediction above 0.6% does not translate into a realised 24h return above the 0.2% round trip: with 90 days of overlapping 24h labels per pair (~90 independent samples) the model fits noise. Exits: 60% prediction < 0, 36% time stop, 4% stop loss (OOS).
   - No pair stands out (best OOS ALGO/XRP/FET +2–3% of the account each, worst ATOM/ETC/KAVA −5–6%).
   - **Decision: FAIL, no V2** (pre-registered: no feature/threshold/model/window tweaks). Generic per-pair return forecasting from price/volume features is a dead end on this pool and these costs. FreqAI gets at most one more, materially different, separately pre-registered hypothesis (e.g. a model that only filters entries of an existing simple signal such as H14).
+
+## 20261022-050724_BreadthThrustV1 — BreadthThrustV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H28 breadth thrust: share of 24 pairs above 20d SMA goes from 25% or less to 75% or more within 10 days, hold all pairs up to 20 days; daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261022-050724_BreadthThrustV1/summary.md](runs/20261022-050724_BreadthThrustV1/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -0.0008815631567547957 not > 0.0
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: the profit is a handful of market rallies, i.e. long beta with a fat right tail.** Six of seven gates PASS (OOS 768 trades +52.7%, PF 1.40, max DD 22.7%, stress +43.3%, OOS/IS daily Sharpe 0.63); only the daily-mean CI lower bound fails (−8.8 bp/day). But 24-pair buy & hold made about the same (IS +260% vs +272%, OOS +52.7% vs +50.7%).
+  - Mechanism checks (pre-registered): M1 PASS (IS daily Sharpe 0.94). **M2 FAIL**: OOS has only 27 thrust events and 6 winners; the single 2024-11-06 event (US election rally, +65% per pair over 20 days) is 139% of OOS profit, i.e. without it OOS loses; IS top event 42%, top 3 events 118%. M3 nominally PASS (mean event +2.9% over 7.1 days vs ~0.4% buy-and-hold drift) but only because of that one event; the median event loses 2–4% (exit when breadth falls back below 50%, typically within 2–5 days).
+  - The pre-registered "only the CI fails" path to a Bitget dry-run needs the mechanism to hold; it does not (M2), so no proposal.
+  - **Decision: FAIL, no V2** (pre-registered). Breadth thrust = "buy the pool after a broad rally starts"; on 2 years of OOS it is ~25 independent bets dominated by one. Do not retry breadth variants (other thresholds, windows, SMA lengths) on this OOS.
+
+## 20261022-052841_VolTimingV1 — VolTimingV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H29 vol timing: hold all 24 pairs only while equal-weight market 7d vol is below its 30d median, flat otherwise, checked daily at 20:00 UTC; daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261022-052841_VolTimingV1/summary.md](runs/20261022-052841_VolTimingV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.36932427210999996 not > 0.0
+  - oos_profit_factor: 0.7878346644533644 not >= 1.1
+  - oos_max_drawdown_account: 0.5222951288500146 not <= 0.25
+  - oos_stress_fee_profit_total: -0.41562021095 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0018487760255217903 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: -1.1943979017646227 not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: in crypto low volatility does not mean better returns; it is the calm before the drops.** In the market half the time (as designed), IS 2,029 trades +27.4% with max DD 74% while buy & hold made +272%; OOS 919 trades −36.9%, PF 0.79, max DD 52%, while buy & hold made +50.7%. 6 of 7 gates FAIL.
+  - Mechanism: the pool is held when 7-day vol is below its 30-day median, so it is in the market when a crash starts and only exits a day or more after vol has jumped, i.e. after the drop (215 IS and 91 OOS trades hit the −20% stop). The strong up-legs come with high volatility (2020–21, 2023-10, 2024-11), exactly when the rule is flat. Moreira & Muir's equity result relies on vol being persistent and unrelated to future mean return; in crypto high vol is two-sided and the upside is in it.
+  - M1 PASS only nominally (IS daily Sharpe 0.38, far below buy & hold); M3 FAIL (worse return and, in IS, a deeper drawdown than buy & hold). OOS: 37 switches, 7 of 22 months positive.
+  - **Decision: FAIL, no V2** (pre-registered). Do not retry market vol-timing of a long-only pool (other windows, thresholds, vol-scaled sizing) on this OOS.
