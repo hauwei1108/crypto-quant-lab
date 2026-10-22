@@ -61,7 +61,8 @@ def test_strategy_generates_entries_and_exits(name, candles_by_tf):
     strategy = load_strategy(name)
     df = _analyze(strategy, candles_by_tf[strategy.timeframe])
     assert df["enter_long"].sum() > 0
-    assert df["exit_long"].sum() > 0
+    if strategy.use_exit_signal:  # otherwise exits come only from ROI / stoploss / custom_exit
+        assert df["exit_long"].sum() > 0
     if strategy.can_short:
         assert df["enter_short"].sum() > 0
         assert df["exit_short"].sum() > 0

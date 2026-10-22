@@ -85,6 +85,7 @@ STRATEGIES = [
     "TurnOfMonthV1",
     "BreadthThrustV1",
     "VolTimingV1",
+    "QuickRevertV1",
 ]
 # can_short = True -> USDT-M futures, 1x
 FUTURES_STRATEGIES = {
