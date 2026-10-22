@@ -14,7 +14,9 @@ services:
     restart: unless-stopped
     working_dir: /freqtrade
     volumes:
-      - ./forward/bitget-h15/runtime:/freqtrade/user_data
+      # runtime/w1000: fresh trade DB, logs and started_at for the 1000 USDT wallet (2026-10-22);
+      # the 100 USDT attempt stays in runtime/ on EC2 as an archive.
+      - ./forward/bitget-h15/runtime/w1000:/freqtrade/user_data
       - ./forward/bitget-h15/strategies:/freqtrade/forward_strategies:ro
       - ./forward/bitget-h15/config.forward.json:/freqtrade/config.forward.json:ro
     # API password, JWT secret and ws token: generated on EC2 by forward-start,

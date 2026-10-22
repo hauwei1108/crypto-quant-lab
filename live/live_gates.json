@@ -58,10 +58,10 @@
             "max_heartbeat_age_minutes": 30
         },
         "capital": {
-            "max_capital_usdt_total": 200,
-            "max_capital_usdt_per_bot": 100,
+            "max_capital_usdt_total": 2000,
+            "max_capital_usdt_per_bot": 1000,
             "max_open_trades_unchanged": true,
-            "note": "Each bot keeps its frozen slot count; stake per slot = sub-account balance / slots (about 4 USDT for 100 USDT / 24 slots, above Bitget's 1 USDT spot minimum)."
+            "note": "Each bot keeps its frozen slot count; stake per slot = sub-account balance / slots (about 41.7 USDT for 1000 USDT / 24 slots). Raised from 100 / 200 USDT by the owner on 2026-10-22 before any live trade: at 100 USDT the volatility-scaled H14 stakes on high-volatility pairs (IOST, BAT) fell below the Bitget minimum order (about 1.31 USDT incl. stoploss reserve) and were skipped; at 1000 USDT the smallest such stake is about 6.8 USDT (2026-10-22 Bitget 14-day volatility). Kill rules stay fractions of starting capital (25% = 250 USDT per bot)."
         },
         "kill_rules": {
             "max_total_loss_fraction": 0.25,

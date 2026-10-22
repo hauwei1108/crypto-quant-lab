@@ -1,12 +1,12 @@
 {
-    "_comment": "Bitget spot dry-run of the frozen H14 strategy: the engineering check of the small live experiment (live/live_gates.json experiment_l1, sim_check B = 14 days and 10 closed trades, owner's choice 2026-10-21). Same strategy file (sha256 identical to the source run and to the Binance forward bot), default params. Config differences vs the Binance forward bot, all forced by the venue or the experiment caps: exchange bitget, DASH/USDT dropped (not listed on Bitget spot), dry_run_wallet 100 USDT (per-bot live cap), slots unchanged (24). No exchange keys: dry-run uses public data only. NOT a promotion: research verdict stays FAIL.",
+    "_comment": "Bitget spot dry-run of the frozen H14 strategy: the engineering check of the small live experiment (live/live_gates.json experiment_l1, sim_check B = 14 days and 10 closed trades, owner's choice 2026-10-21). Same strategy file (sha256 identical to the source run and to the Binance forward bot), default params. Config differences vs the Binance forward bot, all forced by the venue or the experiment caps: exchange bitget, DASH/USDT dropped (not listed on Bitget spot), dry_run_wallet 1000 USDT (per-bot live cap; raised from 100 by the owner 2026-10-22, sim-check clock restarts at the redeploy), slots unchanged (24). No exchange keys: dry-run uses public data only. NOT a promotion: research verdict stays FAIL.",
     "strategy": "TsMomentumV3",
     "version": "1.0.0",
     "strategy_file": "forward/bitget-h14/strategies/TsMomentumV3.py",
     "sha256": "ea9efdaa7c4831180f6359925870ca967525fbfcac85af84224904fcd76e5d09",
     "params": "defaults (no hyperopt), identical to the source run",
     "config": "forward/bitget-h14/config.forward.json",
-    "config_sha256": "0f59bdc14e8833463e288299a3a1042690dd155f6e8f10b9412a6f53cf65c380",
+    "config_sha256": "f58a75753b0a39affcb6b955752c08f97ef55069b0aae1833ab64fd3932bca0d",
     "db_file": "tradesv3.forward.sqlite",
     "source_run_id": "20261020-074142_TsMomentumV3",
     "hypothesis": "H14",
@@ -16,5 +16,5 @@
     "track": "experiment_l1",
     "exchange": "bitget",
     "frozen_by": "Claude (project thread 小額實盤實驗路線, owner approved the experiment track 2026-10-21)",
-    "frozen_at": "2026-10-21"
+    "frozen_at": "2026-10-22"
 }
