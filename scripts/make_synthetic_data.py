@@ -84,6 +84,25 @@ def add_shocks(
     return df
 
 
+def add_market_wave(df: pd.DataFrame, start: int = 540, fall: int = 60, rise: int = 48) -> pd.DataFrame:
+    """Apply one shared sell-off and rebound (same candles on every pair).
+
+    Independent random walks never move together, so market-wide measures
+    (BreadthThrustV1's share of pairs above their SMA) never swing from low to
+    high. Prices fall 25% over `fall` candles, then win it back plus 5% over
+    `rise` candles; only 4h spot data uses this.
+    """
+    df = df.copy()
+    log_factor = np.zeros(len(df))
+    bottom, top = start + fall, start + fall + rise
+    log_factor[start:bottom] = np.linspace(0, np.log(0.75), fall)
+    log_factor[bottom:top] = np.linspace(np.log(0.75), np.log(1.05), rise)
+    log_factor[top:] = np.log(1.05)
+    for col in ["open", "high", "low", "close"]:
+        df[col] = df[col] * np.exp(log_factor)
+    return df
+
+
 FUNDING_RATE = 0.0001  # per 8h settlement, a typical positive (longs pay) rate
 FUNDING_SPREAD = 0.0001  # pair-to-pair and day-to-day variation so funding ranks are not all tied
 FUNDING_SWING = 0.0004
@@ -128,6 +147,8 @@ def main() -> None:
                 df = add_shocks(df, first=800 + 17 * seed, recover=0.6)
             elif tf == "1h":
                 df = add_shocks(df)
+            elif not futures:
+                df = add_market_wave(df)
             handler.ohlcv_store(pair, tf, df, candle_type)
             print(f"wrote synthetic {pair} {tf}: {len(df)} candles")
         if futures:
