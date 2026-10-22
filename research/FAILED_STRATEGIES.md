@@ -438,3 +438,22 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Pre-registered checks: M1 PASS (IS Sharpe 1.20). M2 FAIL already in IS: the top 3 months (2021-10, 2021-06, 2022-03) are 60% of IS profit (limit 50%); OOS is a loss. M3 FAIL in OOS: the held days averaged −1.07% gross per trade while the pool rose about 51% buy-and-hold over the same period.
   - Reading: the IS result was a few big turn-of-month rallies in the 2021–22 bull and bear swings, i.e. market beta landing on those dates, not a repeatable month-end flow. 42 IS months are too few independent events to separate the two, which the proposal flagged.
   - **Decision: FAIL, no V2** (pre-registered). Calendar effects with one event per month cannot be validated on 2 years of OOS (24 events); do not retry turn-of-month variants (other windows, other pools) on this OOS.
+
+## 20261021-234731_FreqaiReturnV1 — FreqaiReturnV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H27 FreqAI walk-forward LightGBM 24h return forecast; buy if prediction above 0.6%; daily CI lower bound above 0 after 0.2% stress fees (pre-registered, run once)
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-234731_FreqaiReturnV1/summary.md](runs/20261021-234731_FreqaiReturnV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.47562070341999996 not > 0.0
+  - oos_profit_factor: 0.9121512396607203 not >= 1.1
+  - oos_max_drawdown_account: 0.5917944016702531 not <= 0.25
+  - oos_stress_fee_profit_total: -0.8214430871799999 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0019069719179163475 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: no edge at all, then fee-sensitive.** Walk-forward predictions (every model trained only on the 90 days before the 30 days it trades) lose in both segments: IS (actually 2020-02-11 → 2023-07-01, shifted by the 90-day training window + startup as pre-registered) 25,273 trades −84.3%, PF 0.94, daily Sharpe −0.53, while 24-pair buy & hold made +126%; OOS 13,099 trades −47.6%, PF 0.91, max DD 59%, daily Sharpe −0.66 (buy & hold +50%). 6 of 7 gates FAIL, only the trade count passes.
+  - Win rate 53–55% but losses larger; ~18–20 trades/day, so the stress fee alone moves OOS from −48% to −82%. A model prediction above 0.6% does not translate into a realised 24h return above the 0.2% round trip: with 90 days of overlapping 24h labels per pair (~90 independent samples) the model fits noise. Exits: 60% prediction < 0, 36% time stop, 4% stop loss (OOS).
+  - No pair stands out (best OOS ALGO/XRP/FET +2–3% of the account each, worst ATOM/ETC/KAVA −5–6%).
+  - **Decision: FAIL, no V2** (pre-registered: no feature/threshold/model/window tweaks). Generic per-pair return forecasting from price/volume features is a dead end on this pool and these costs. FreqAI gets at most one more, materially different, separately pre-registered hypothesis (e.g. a model that only filters entries of an existing simple signal such as H14).
