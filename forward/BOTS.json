@@ -25,7 +25,7 @@
         "lock": "forward/bitget-h14/FORWARD_LOCK.json",
         "compose": "docker-compose.forward-bitget-h14.yml",
         "project": "cql-forward-bitget-h14",
-        "runtime": "forward/bitget-h14/runtime",
+        "runtime": "forward/bitget-h14/runtime/w1000",
         "ui_port": 8085
     },
     "TurtleRegimeV2Bitget": {
@@ -33,7 +33,7 @@
         "lock": "forward/bitget-h15/FORWARD_LOCK.json",
         "compose": "docker-compose.forward-bitget-h15.yml",
         "project": "cql-forward-bitget-h15",
-        "runtime": "forward/bitget-h15/runtime",
+        "runtime": "forward/bitget-h15/runtime/w1000",
         "ui_port": 8086
     },
     "IdioJumpFadeV1": {

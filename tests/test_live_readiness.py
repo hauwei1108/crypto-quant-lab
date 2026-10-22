@@ -134,7 +134,7 @@ def test_experiment_track(repo):
 def test_experiment_gates_file():
     e = json.loads((REPO_ROOT / "live" / "live_gates.json").read_text())["experiment_l1"]
     assert e["research_gates_waived"] == ["oos_bootstrap_daily_mean_ci_lower"]
-    assert e["market"] == "spot" and e["capital"]["max_capital_usdt_total"] <= 200
+    assert e["market"] == "spot" and e["capital"]["max_capital_usdt_total"] <= 2000
     cap = e["capital"]
     assert cap["max_capital_usdt_per_bot"] * len(e["candidates"]) <= cap["max_capital_usdt_total"]
     assert 0 < e["kill_rules"]["max_daily_loss_fraction"] < e["kill_rules"]["max_total_loss_fraction"] <= 0.25

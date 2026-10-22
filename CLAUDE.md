@@ -7,7 +7,7 @@ Freqtrade 加密貨幣量化**研究**專案。目標是可重複、可稽核的
 ## 絕對規則（違反任何一條都必須停止並回報）
 
 1. **永遠 Dry-run，不加槓桿**：所有 config `dry_run: true`；`trading_mode` 只能是 `spot`，或 `futures` 搭配 `margin_mode: isolated`（研究多空用，2026-10-20 人類同意）。期貨策略的 `leverage()` 只能回傳 1。不得啟用 Live Trading，不得加入真實交易所 API Key。
-   - **唯一例外：小額實盤實驗**（2026-10-21 人類授權；門檻與砍掉規則見 `live/live_gates.json` 的 `experiment_l1`、流程見 `live/README.md`）。範圍只限 `experiment_l1.candidates` 裡的凍結策略、Bitget **現貨**、每個 bot 一個專用子帳戶、每個 bot ≤ 100 USDT、合計 ≤ 200 USDT、不加槓桿、API 金鑰不開提幣並綁 EC2 IP。這條路的研究判定仍是 FAIL，不得改標或宣稱策略已證明有效；不得加碼。
+   - **唯一例外：小額實盤實驗**（2026-10-21 人類授權，2026-10-22 人類把金額改為每 bot 1000 USDT；門檻與砍掉規則見 `live/live_gates.json` 的 `experiment_l1`、流程見 `live/README.md`）。範圍只限 `experiment_l1.candidates` 裡的凍結策略、Bitget **現貨**、每個 bot 一個專用子帳戶、每個 bot ≤ 1000 USDT、合計 ≤ 2000 USDT、不加槓桿、API 金鑰不開提幣並綁 EC2 IP。這條路的研究判定仍是 FAIL，不得改標或宣稱策略已證明有效；不得加碼。
    - git 裡所有 config 仍然是 `dry_run: true`、沒有金鑰。轉成真錢的開關（`FREQTRADE__DRY_RUN=false`）與金鑰**只存在 AWS SSM Parameter Store**，由人類本人建立。AI 不得建立、讀取、輸出或轉貼金鑰，不得替人類寫入這個開關。AI 可以寫監控、風控、報表與 dry-run 部署，也可以在砍掉規則觸發或人類要求時停掉實盤 bot。
 2. **不提交機密**：密碼、Token、JWT、API Key、`.env` 一律不進 git。需要時用環境變數 `FREQTRADE__...` 在 EC2 上注入。
 3. **不修改 Freqtrade 核心**：只用官方 Docker image `freqtradeorg/freqtrade:2026.9`（CI 用 `freqtrade==2026.9`）。不 fork、不 patch、不 monkeypatch（`tests/offline_markets.py` 僅限測試）。
