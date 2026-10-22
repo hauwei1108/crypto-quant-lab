@@ -490,3 +490,18 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Mechanism: the pool is held when 7-day vol is below its 30-day median, so it is in the market when a crash starts and only exits a day or more after vol has jumped, i.e. after the drop (215 IS and 91 OOS trades hit the −20% stop). The strong up-legs come with high volatility (2020–21, 2023-10, 2024-11), exactly when the rule is flat. Moreira & Muir's equity result relies on vol being persistent and unrelated to future mean return; in crypto high vol is two-sided and the upside is in it.
   - M1 PASS only nominally (IS daily Sharpe 0.38, far below buy & hold); M3 FAIL (worse return and, in IS, a deeper drawdown than buy & hold). OOS: 37 switches, 7 of 22 months positive.
   - **Decision: FAIL, no V2** (pre-registered). Do not retry market vol-timing of a long-only pool (other windows, thresholds, vol-scaled sizing) on this OOS.
+
+## 20261022-070442_QuickRevertV1 — QuickRevertV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H31 high win rate: 24 pairs 4h, buy RSI(2) under 10 above SMA200, take profit 3%, stop loss 6%, 5 day time stop; net expectancy per trade and daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261022-070442_QuickRevertV1/summary.md](runs/20261022-070442_QuickRevertV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.161523364 not > 0.0
+  - oos_profit_factor: 0.9000035034676066 not >= 1.1
+  - oos_max_drawdown_account: 0.3052291882992435 not <= 0.25
+  - oos_stress_fee_profit_total: -0.2738038104200001 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0007344558089104491 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: -2.6109439851286194 not >= 0.3
+- Analysis (why it failed, what to try or never retry): _pending_
