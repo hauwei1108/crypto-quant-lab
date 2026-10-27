@@ -24,6 +24,12 @@
 #             no forward bots; stops itself 60 min after the last job
 #   live      always-on live / forward-test box: no research containers, so a
 #             backtest can never take memory from a bot trading real money
+#
+# Alerts (deploy/cloudformation/cql-live-alerts.yaml): on the live box `sync`
+# installs scripts/live_heartbeat.py and its systemd timer, which report every
+# minute to CloudWatch whether each expected bot is alive. A bot is expected
+# while $BASE/etc/bots-expected/<name> exists: forward-start writes it,
+# forward-stop removes it, so a deliberate stop never alerts.
 set -euo pipefail
 
 ACTION=${1:-}
@@ -64,6 +70,8 @@ as_user() { runuser -u "$RUN_USER" -- env CQL_RUNNER=docker CQL_RESEARCH_DIR="$R
 # refuse to start one unless the host still has that much available, so a
 # research job can never push the shared host (AI Quant Lab) into the OOM killer.
 MIN_AVAILABLE_MB=1600
+EXPECTED=$BASE/etc/bots-expected
+HEARTBEAT=$BASE/bin/cql-live-heartbeat
 
 bot_names() {
   python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))))' "$REPO/forward/BOTS.json"
@@ -146,6 +154,11 @@ forward_status_all() {
     select_bot "$name"
     forward_status "$name"
   done
+  if [[ -x $HEARTBEAT ]]; then
+    echo "=== alert heartbeat (expected bots) ==="
+    runuser -u "$RUN_USER" -- python3 "$HEARTBEAT" --repo "$REPO" --expected "$EXPECTED" || true
+    systemctl list-timers cql-live-heartbeat.timer --no-pager 2>/dev/null | head -n 2 || true
+  fi
   echo "=== resources ==="
   local ids
   ids=$(docker ps -q --filter name=cql-forward)
@@ -161,6 +174,31 @@ require_memory() {
     echo "only ${avail} MB available (< ${MIN_AVAILABLE_MB} MB); not starting a research container next to the forward bots"
     exit 75
   fi
+}
+
+# Live box only: install the heartbeat reporter and its timer from the reviewed
+# checkout. The first time, every registered bot whose container is running
+# now becomes expected.
+install_heartbeat() {
+  [[ $ROLE != research ]] || return 0
+  install -o root -g root -m 0755 "$REPO/scripts/live_heartbeat.py" "$HEARTBEAT"
+  install -o root -g root -m 0644 "$REPO/deploy/ec2/cql-live-heartbeat.service" \
+    "$REPO/deploy/ec2/cql-live-heartbeat.timer" /etc/systemd/system/
+  if [[ ! -d $EXPECTED ]]; then
+    install -d -o root -g root -m 0755 "$EXPECTED"
+    local name
+    for name in $(bot_names); do
+      select_bot "$name"
+      if [[ $(docker inspect -f '{{.State.Status}}' "$FWD_PROJECT-freqtrade-1" 2>/dev/null || true) == running ]]; then
+        touch "$EXPECTED/$name"
+      fi
+    done
+  fi
+  systemctl daemon-reload
+  systemctl enable --now cql-live-heartbeat.timer
+  echo "heartbeat timer installed; expected bots: $(ls "$EXPECTED" | tr '\n' ' ')"
+  runuser -u "$RUN_USER" -- python3 "$HEARTBEAT" --repo "$REPO" --expected "$EXPECTED" --publish \
+    || echo "heartbeat publish FAILED (is stack cql-live-alerts deployed?)"
 }
 
 # Print the tail of a research.py run and upload its run directory to S3.
@@ -218,12 +256,15 @@ as_user python3 scripts/check_safety.py
 
 case $ACTION in
   sync)
+    install_heartbeat
     exit 0
     ;;
   forward-start)
     # Dry-run only: check_safety above has verified dry_run, no keys, no public
     # ports and every FORWARD_LOCK hash at this commit.
     select_bot "$STRATEGY"
+    # Expected from now on: if this start fails, the alarm says so.
+    [[ ! -d $EXPECTED ]] || touch "$EXPECTED/$STRATEGY"
     as_user mkdir -p "$FWD_RUNTIME/logs"
     # The forward-test clock starts with the bot's first successful start (when
     # freqtrade creates its trade database). Until then, a failed attempt resets
@@ -261,6 +302,7 @@ case $ACTION in
     ;;
   forward-stop)
     select_bot "$STRATEGY"
+    rm -f "$EXPECTED/$STRATEGY"
     as_user "${FWD_COMPOSE[@]}" stop
     as_user "${FWD_COMPOSE[@]}" ps --all
     ;;

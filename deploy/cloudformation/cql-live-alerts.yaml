@@ -1,0 +1,171 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  crypto-quant-lab live box alerts: email when the live / forward-test EC2 stops
+  or fails its status checks, when an expected bot is down (heartbeat from
+  scripts/live_heartbeat.py), or when available memory runs low. Notify only:
+  nothing here starts, stops or changes the instance or a bot.
+
+# Created once by the owner in the console (stack name cql-live-alerts,
+# Capabilities: IAM with named resources). The alert email address is a stack
+# parameter, never in git. Guide: deploy/README.md section 4 step 13.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    AllowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+    Description: Where alerts go. AWS sends a confirmation mail first; click its link.
+  InstanceId:
+    # Plain String like cql-research-access (no ec2:Describe needed to validate).
+    Type: String
+    AllowedPattern: "^i-[0-9a-f]{8,17}$"
+    Default: i-0505322df6b72ab44
+    Description: The always-on live / forward-test instance.
+  InstanceRoleName:
+    Type: String
+    AllowedPattern: "^[A-Za-z0-9+=,.@_-]{1,64}$"
+    Description: >-
+      IAM role of that instance (EC2 console -> instance -> Security -> IAM role).
+      Gets one additive policy: cloudwatch:PutMetricData into namespace CQL/Live only.
+  MinMemAvailableMB:
+    Type: Number
+    Default: 300
+    MinValue: 50
+    Description: Alert when MemAvailable stays below this for 15 minutes.
+
+Resources:
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: cql-live-alerts
+      DisplayName: CQL live alert
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+
+  AlertTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref AlertTopic
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: CloudWatchAlarms
+            Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref AlertTopic
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+          - Sid: EventBridgeStateChanges
+            Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref AlertTopic
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt InstanceStateRule.Arn
+
+  # Instant mail on stop / terminate (and when it is running again).
+  InstanceStateRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: cql-live-box-state
+      Description: Live box changed state (stopping, stopped, shutting-down, terminated, running).
+      EventPattern:
+        source: [aws.ec2]
+        detail-type: [EC2 Instance State-change Notification]
+        detail:
+          instance-id: [!Ref InstanceId]
+          state: [stopping, stopped, shutting-down, terminated, running]
+      Targets:
+        - Id: mail
+          Arn: !Ref AlertTopic
+          InputTransformer:
+            InputPathsMap:
+              id: $.detail.instance-id
+              state: $.detail.state
+              time: $.time
+            InputTemplate: >-
+              "實盤機 <id> 狀態變成 <state>（<time> UTC）。running = 已恢復；其他狀態 = bot 都停了，請告訴 Claude。"
+
+  StatusCheckAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: cql-live-box-status
+      AlarmDescription: >-
+        實盤機 EC2 狀態檢查失敗或沒有資料（當機、停機）連續 10 分鐘。bot 可能全部停了，請告訴 Claude。
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref InstanceId
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+  BotsDownAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: cql-live-bots-down
+      AlarmDescription: >-
+        至少一個該在跑的 bot 停了或 15 分鐘沒有心跳，已持續 10 分鐘；或實盤機沒回報（也算）。
+        請告訴 Claude，Claude 會用 forward-status 查是哪一個。
+      Namespace: CQL/Live
+      MetricName: BotsDown
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+  MemoryLowAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: cql-live-memory-low
+      AlarmDescription: !Sub >-
+        實盤機可用記憶體連續 15 分鐘低於 ${MinMemAvailableMB} MB，bot 可能被系統砍掉。請告訴 Claude。
+      Namespace: CQL/Live
+      MetricName: MemAvailableMB
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: !Ref MinMemAvailableMB
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: notBreaching # no data is the bots-down alarm's job
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+  HeartbeatMetricsPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: cql-live-heartbeat-metrics
+      Description: Additive. Lets the live box report bot liveness metrics (namespace CQL/Live only).
+      Roles:
+        - !Ref InstanceRoleName
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: cloudwatch:PutMetricData
+            Resource: "*" # PutMetricData has no resource ARNs; the namespace condition scopes it
+            Condition:
+              StringEquals:
+                cloudwatch:namespace: CQL/Live
+
+Outputs:
+  TopicArn:
+    Value: !Ref AlertTopic
+  Alarms:
+    Value: cql-live-box-status, cql-live-bots-down, cql-live-memory-low

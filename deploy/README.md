@@ -156,6 +156,15 @@ CQL-Research 文件（Command，schema 2.2）
    - 費用（AWS 公開價目，ap-east-2 Linux 按需）：t3.xlarge 每小時 0.1958 美元，只在開機時收；硬碟與開機時的公網 IPv4 另計（NOT VERIFIED）。
    - 撤銷：刪除 `cql-research-box` stack，`ResearchInstanceId` 改回空白、刪掉 GitHub 變數；實盤機的 `etc/role` 刪掉就恢復成一台全包。
 
+13. **實盤機告警（`cql-live-alerts` stack，2026-10-27 使用者要求）：** 實盤機當掉或 bot 停掉時寄 email，只通知、不自動處理。
+   - 主控台 CloudFormation → Create stack → 上傳 `cloudformation/cql-live-alerts.yaml`，stack 名稱 `cql-live-alerts`。參數：`AlertEmail`（收信信箱，不進 git）、`InstanceRoleName`（實盤機的 IAM 角色，EC2 → 執行個體 → 安全性 → IAM 角色），其他沿用預設；Capabilities 勾選 IAM（含具名資源）。建完後 AWS 會先寄一封確認信，要按信裡的連結。
+   - 它建立：SNS topic `cql-live-alerts`（email）、EventBridge 規則（實盤機停止／終止／恢復 running 立刻寄信）、三個 CloudWatch 告警：`cql-live-box-status`（EC2 狀態檢查失敗或沒資料 10 分鐘）、`cql-live-bots-down`（該在跑的 bot 有任一個停了或 15 分鐘沒心跳，持續 10 分鐘；沒收到回報也算）、`cql-live-memory-low`（可用記憶體低於 300 MB 持續 15 分鐘）。每個告警恢復時也會寄一封 OK。
+   - 給實盤機角色**附加**一條政策 `cql-live-heartbeat-metrics`：只能 `cloudwatch:PutMetricData` 到 namespace `CQL/Live`。
+   - 之後執行 `self-update`、再執行 `sync`（實盤機）：入口腳本安裝 `scripts/live_heartbeat.py` 與 systemd timer `cql-live-heartbeat`（每分鐘以 ec2-user 檢查容器狀態與 freqtrade 日誌的心跳，上傳 `BotsDown`、`BotsExpected`、`MemAvailableMB`）。第一次安裝時，正在跑的 bot 都記為「該在跑」（`etc/bots-expected/<名稱>`）；之後 `forward-start` 加入、`forward-stop` 移除，所以刻意停掉的 bot 不會告警。`forward-status` 會印出心跳檢查結果。
+   - stack 建好、`sync` 還沒跑之前，`cql-live-bots-down` 會因為沒資料先寄一封 ALARM，`sync` 後寄 OK：這正好是第一次的端到端測試。
+   - 費用：3 個告警、3 個自訂指標、每分鐘一次上傳，都在 CloudWatch 免費額度內；SNS email 每月前 1000 封免費（NOT VERIFIED 本帳號是否已用掉免費額度）。
+   - 撤銷：刪除 `cql-live-alerts` stack，在實盤機 `sudo systemctl disable --now cql-live-heartbeat.timer`。
+
 **回滾：** 先執行 `forward-stop`，再刪除 CloudFormation stack（S3 bucket 會保留），再刪除 `/opt/crypto-quant-lab`。這兩個動作都不會影響 `/opt/freqtrade` 或 AI Quant Lab。
 
 ## 5. Paper Trading 部署（人工操作，不在自動化範圍內）
