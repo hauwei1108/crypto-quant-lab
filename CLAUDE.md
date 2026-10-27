@@ -45,7 +45,7 @@ forward/                      dry-run 前向測試 bot 的凍結策略（BOTS.js
 docker-compose.forward*.yml   前向測試 bot，一個 bot 一個檔（常駐、FreqUI 只綁 127.0.0.1:8082–8084、768 MiB / 0.5 CPU）
 live/live_gates.json          模擬 → 實盤升級門檻與小額實驗門檻 experiment_l1（scripts/live_readiness.py 檢查）
 live/README.md                小額實盤實驗：範圍、砍掉規則、金鑰流程（金鑰只在 SSM，不進 git）
-deploy/                       AWS OIDC + SSM 部署（實盤機 cql-research-access、研究機 cql-research-box 兩個 stack）
+deploy/                       AWS OIDC + SSM 部署（實盤機 cql-research-access、研究機 cql-research-box、實盤機告警 cql-live-alerts 三個 stack）
 tests/                        pytest：策略契約、lookahead、smoke backtest、pipeline e2e、安全檢查
 ```
 
