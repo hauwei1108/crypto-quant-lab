@@ -225,9 +225,11 @@ flock -n 9 || { echo "another research job is running"; exit 75; }
 
 # Research box: cancel the idle stop while this job holds the lock and re-arm it
 # (60 min) when the job ends, so the instance stops itself after the last job.
+# The box is shared with ai-quant-lab (its entry does the same): re-arm only when
+# no container at all is still running, so neither project stops the other's job.
 if [[ $ROLE == research ]]; then
   shutdown -c 2>/dev/null || true
-  trap 'shutdown -h +60 "cql research box idle" 2>/dev/null || true' EXIT
+  trap '[[ -n $(docker ps -q 2>/dev/null) ]] || shutdown -h +60 "cql research box idle" 2>/dev/null || true' EXIT
 fi
 
 if [[ $ACTION == status ]]; then
