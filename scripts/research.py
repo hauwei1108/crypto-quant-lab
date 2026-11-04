@@ -227,26 +227,33 @@ def uses_freqai(settings: Settings, strategy: str) -> bool:
     return path.is_file() and "self.freqai.start(" in path.read_text(encoding="utf-8")
 
 
+def freqai_config(settings: Settings, strategy: str) -> str:
+    """Per-strategy FreqAI settings (config.research.freqai.<Strategy>.json) or the H27 default."""
+    own = FREQAI_CONFIG.replace(".json", f".{strategy}.json")
+    return own if settings.path(own).is_file() else FREQAI_CONFIG
+
+
 def config_args(settings: Settings, strategy: str, market: str) -> List[str]:
     args = ["--config", settings.config_for(market)]
     if uses_freqai(settings, strategy):
-        args += ["--config", FREQAI_CONFIG]
+        args += ["--config", freqai_config(settings, strategy)]
     return args
 
 
-def reset_freqai_models(settings: Settings) -> Dict[str, Any]:
+def reset_freqai_models(settings: Settings, strategy: str) -> Dict[str, Any]:
     """Every FreqAI run trains from scratch: drop saved models/predictions of the identifier.
 
     Within one run, oos_stress reuses the oos predictions (same window, only fees differ).
     """
-    cfg_path = settings.path(FREQAI_CONFIG)
+    config = freqai_config(settings, strategy)
+    cfg_path = settings.path(config)
     identifier = load_json(cfg_path)["freqai"]["identifier"]
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,63}", identifier):
         raise ValueError(f"bad freqai identifier {identifier!r}")
     shutil.rmtree(settings.path(settings.userdir) / "models" / identifier, ignore_errors=True)
     return {
         "image_tag": FREQAI_IMAGE_TAG,
-        "config": FREQAI_CONFIG,
+        "config": config,
         "config_sha256": sha256_file(cfg_path),
         "identifier": identifier,
     }
@@ -821,7 +828,7 @@ def _prepare(settings: Settings, rec: Dict[str, Any], strategy: str, splits_cfg:
     freqai = uses_freqai(settings, strategy)
     rec["environment"]["freqtrade_version"] = freqtrade_version(settings, freqai)
     if freqai:
-        rec["freqai"] = reset_freqai_models(settings)
+        rec["freqai"] = reset_freqai_models(settings, strategy)
     tf = _strategy_timeframe(settings, strategy)
     rec["data"]["timeframe"] = tf
     rec["data"]["files"] = data_fingerprint(

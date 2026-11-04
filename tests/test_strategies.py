@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 from conftest import FREQAI_STRATEGIES, FUTURES_STRATEGIES, STRATEGIES, STRATEGY_DIR, load_strategy
-from make_synthetic_data import add_shocks, make_ohlcv
+from make_synthetic_data import add_shocks, add_wicks, make_ohlcv
 
 SIGNAL_COLS = ["enter_long", "exit_long", "enter_short", "exit_short"]
 
@@ -31,7 +31,7 @@ def candles_by_tf():
     candles = {
         tf: make_ohlcv("2024-01-01", 1500, tf, 40000.0, seed=SYNTHETIC_SEED[tf]) for tf in SYNTHETIC_SEED
     }
-    candles["1h"] = add_shocks(candles["1h"], every=250, recover=0.6)
+    candles["1h"] = add_wicks(add_shocks(candles["1h"], every=250, recover=0.6))
     return candles
 
 
