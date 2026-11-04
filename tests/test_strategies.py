@@ -87,3 +87,29 @@ def test_no_lookahead_by_truncation(name, candles_by_tf):
         actual = part.iloc[-1][numeric].astype(float).to_numpy()
         bad = [c for c, e, a in zip(numeric, expected, actual) if not np.isclose(e, a, equal_nan=True)]
         assert not bad, f"lookahead at candle {i}: columns {bad} change when future candles are removed"
+
+
+# Freqtrade 2026.9 only calls custom_exit when use_exit_signal is True
+# (IStrategy.should_exit). These recorded versions set it False, so their time
+# stops never fired in the runs listed in FAILED_STRATEGIES.md; they stay as-is
+# because they have research records. New strategies must not repeat it.
+CUSTOM_EXIT_IGNORED = {"QuickRevertV1", "WickReboundV1"}
+
+
+@pytest.mark.parametrize("name", STRATEGIES + sorted(FREQAI_STRATEGIES))
+def test_custom_exit_is_reachable(name):
+    from freqtrade.strategy import IStrategy
+
+    s = load_strategy(name)
+    if type(s).custom_exit is IStrategy.custom_exit or name in CUSTOM_EXIT_IGNORED:
+        return
+    assert s.use_exit_signal, f"{name} overrides custom_exit but use_exit_signal is False"
+
+
+def test_freqtrade_gates_custom_exit_on_use_exit_signal():
+    import inspect
+
+    from freqtrade.strategy import IStrategy
+
+    src = inspect.getsource(IStrategy.should_exit)
+    assert src.index("if self.use_exit_signal") < src.index("self.custom_exit")
