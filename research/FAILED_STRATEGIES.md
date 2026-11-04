@@ -528,6 +528,11 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Failed gates:
   - oos_bootstrap_daily_mean_ci_lower: -0.00043310566869297044 not > 0.0
   - oos_to_is_daily_sharpe_ratio: 0.1871108230796423 not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: the switch cut H14's winners, not its losers.** Against H14 (`20261020-074142_TsMomentumV3`, same rules, same pairs): IS +394% → +228%, OOS +81.7% → +7.4%, OOS PF 1.96 → 1.15, OOS daily Sharpe 1.61 → 0.37, trades 753/427 → 540/251. 2022 improved only slightly (−17.6%, H14 about −20%), and OOS max drawdown got worse (17.4% → 19.3%).
+  - Why: realized equity drops after a cluster of stop-outs, which is often right before a new trend starts; with H14's 9-day holds the switch reacts late and then blocks the first entries of the next up-move (2024: H14's best year, here +19%).
+  - **Decision: dead end, no V2** (pre-registered). Do not retry other equity windows, drawdown thresholds or equity-based sizing on H14/H15 on this OOS.
+
 ## 20261104-092645_TsMomentumMlV1 — TsMomentumMlV1 v1.0.0
 
 - Verdict: FAIL (pipeline-no-hyperopt)
@@ -536,4 +541,7 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Record: [runs/20261104-092645_TsMomentumMlV1/summary.md](runs/20261104-092645_TsMomentumMlV1/summary.md)
 - Failed gates:
   - oos_bootstrap_daily_mean_ci_lower: -0.00019411380328934622 not > 0.0
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: the model filter cut risk and return together; the daily CI did not move.** Against H14: OOS +81.7% → +31.8%, max drawdown 17.4% → 9.4%, PF 1.96 → 1.76, daily Sharpe 1.61 → 1.18, and the daily-mean CI lower bound stayed at −1.94 bp/day (H14 −1.94). IS 2022 −10.8% (H14 about −20%), so in-sample the veto did skip part of the bad year, but OOS it mostly removed winners as well.
+  - The model behaves like a smaller position size, not like a skill at telling winning from losing H14 entries. Together with H27 (model generating trades, FAIL), price/volume features with LightGBM add nothing usable on this pool.
+  - **Decision: dead end, FreqAI direction closed** (pre-registered: H35 was the last FreqAI attempt). Lower drawdown alone is not a reason to switch the live candidates; if wanted, H14 at a smaller stake gives the same effect without a model.
