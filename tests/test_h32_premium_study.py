@@ -73,8 +73,11 @@ def test_no_effect_selects_nothing():
 def test_downloads_never_reach_past_in_sample_end(monkeypatch, tmp_path):
     monkeypatch.setattr(h32, "CACHE", tmp_path)
     urls = []
-    monkeypatch.setattr(h32, "_get", lambda url, retries=4: urls.append(url) or b"[]" if "coinbase" in url
-                        else urls.append(url))
+    monkeypatch.setattr(
+        h32,
+        "_get",
+        lambda url, retries=4: urls.append(url) or b"[]" if "coinbase" in url else urls.append(url),
+    )
     monkeypatch.setattr(h32.time, "sleep", lambda s: None)
     end = datetime(2023, 7, 1, tzinfo=timezone.utc)
     h32.coinbase_hourly("BTC-USD", end)

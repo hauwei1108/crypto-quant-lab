@@ -130,8 +130,9 @@ def binance_hourly(symbol: str, end: datetime) -> Tuple[Dict[int, float], Dict[i
 
 
 # ---- signal (proposal section 2) -------------------------------------------
-def daily_premium(cb_btc: Dict[int, float], bn_btc: Dict[int, float], cb_usdt: Dict[int, float]
-                  ) -> Dict[int, float]:
+def daily_premium(
+    cb_btc: Dict[int, float], bn_btc: Dict[int, float], cb_usdt: Dict[int, float]
+) -> Dict[int, float]:
     """{UTC day start: mean hourly premium}; days with < 20 valid hours dropped."""
     per_day: Dict[int, List[float]] = {}
     for ts, cb in cb_btc.items():
@@ -179,15 +180,19 @@ def stationary_lower(values: List[float], q: float = LOWER_Q) -> Optional[float]
     return means[int(q * BOOT_SAMPLES)]
 
 
-def study(z: Dict[int, float], opens: Dict[str, Dict[int, float]], is_start: int, is_end: int
-          ) -> List[dict]:
+def study(z: Dict[int, float], opens: Dict[str, Dict[int, float]], is_start: int, is_end: int) -> List[dict]:
     cost = 1.0 - (1.0 - STRESS_FEE) ** 2  # round trip
     cells = []
     days = [d for d in range(is_start, is_end, DAY)]
     for h in HORIZONS:
         # unconditional mean h-day basket return over every IS entry day (00:00 UTC)
-        uncond = [r for d in days if d + h * DAY <= is_end
-                  for r in [basket_return(opens, d, d + h * DAY)] if r is not None]
+        uncond = [
+            r
+            for d in days
+            if d + h * DAY <= is_end
+            for r in [basket_return(opens, d, d + h * DAY)]
+            if r is not None
+        ]
         base = sum(uncond) / len(uncond) if uncond else 0.0
         for direction in DIRECTIONS:
             hit = (lambda v: v >= Z_EXTREME) if direction == "premium" else (lambda v: v <= -Z_EXTREME)
@@ -205,19 +210,29 @@ def study(z: Dict[int, float], opens: Dict[str, Dict[int, float]], is_start: int
                 net = (1.0 + r) * (1.0 - cost) - 1.0
                 excess.append(net - base)
                 wins += net > 0
-            cells.append({
-                "direction": direction, "horizon_days": h, "events": len(excess),
-                "mean_excess": sum(excess) / len(excess) if excess else None,
-                "win_rate_net": wins / len(excess) if excess else None,
-                "ci99_lower": stationary_lower(excess),
-                "unconditional_mean": base,
-            })
+            cells.append(
+                {
+                    "direction": direction,
+                    "horizon_days": h,
+                    "events": len(excess),
+                    "mean_excess": sum(excess) / len(excess) if excess else None,
+                    "win_rate_net": wins / len(excess) if excess else None,
+                    "ci99_lower": stationary_lower(excess),
+                    "unconditional_mean": base,
+                }
+            )
     return cells
 
 
 def select(cells: List[dict]) -> Optional[dict]:
-    ok = [c for c in cells if c["events"] >= MIN_EVENTS and (c["mean_excess"] or 0) > 0
-          and c["ci99_lower"] is not None and c["ci99_lower"] > 0]
+    ok = [
+        c
+        for c in cells
+        if c["events"] >= MIN_EVENTS
+        and (c["mean_excess"] or 0) > 0
+        and c["ci99_lower"] is not None
+        and c["ci99_lower"] > 0
+    ]
     return max(ok, key=lambda c: c["ci99_lower"]) if ok else None
 
 
@@ -265,43 +280,74 @@ def main() -> int:
 
     usdt_first = min(cb_usdt) if cb_usdt else None
     result = {
-        "hypothesis": "H32", "stage": 1, "verdict": verdict,
+        "hypothesis": "H32",
+        "stage": 1,
+        "verdict": verdict,
         "proposal": "research/proposals/2026-11-04-h32-coinbase-premium.md",
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "in_sample": splits["splits"]["in_sample"],
         "data": {
-            "coinbase_btc_hours": len(cb_btc), "coinbase_usdt_hours": len(cb_usdt),
-            "coinbase_usdt_first": None if usdt_first is None
+            "coinbase_btc_hours": len(cb_btc),
+            "coinbase_usdt_hours": len(cb_usdt),
+            "coinbase_usdt_first": None
+            if usdt_first is None
             else datetime.fromtimestamp(usdt_first, timezone.utc).strftime("%Y-%m-%d"),
             "binance_hours": {p: len(o) for p, o in opens.items()},
-            "premium_days": len(prem), "z_days": len(z),
+            "premium_days": len(prem),
+            "z_days": len(z),
             "z_ge_2_days": sum(v >= Z_EXTREME for v in z.values()),
             "z_le_minus2_days": sum(v <= -Z_EXTREME for v in z.values()),
         },
-        "params": {"z": Z_EXTREME, "baseline_days": BASELINE_DAYS, "stress_fee": STRESS_FEE,
-                   "min_events": MIN_EVENTS, "bootstrap": [BOOT_SAMPLES, BOOT_SEED, BOOT_MEAN_BLOCK],
-                   "lower_quantile": LOWER_Q},
-        "cells_basket": cells, "cells_btc_only": btc_cells, "selected": chosen,
+        "params": {
+            "z": Z_EXTREME,
+            "baseline_days": BASELINE_DAYS,
+            "stress_fee": STRESS_FEE,
+            "min_events": MIN_EVENTS,
+            "bootstrap": [BOOT_SAMPLES, BOOT_SEED, BOOT_MEAN_BLOCK],
+            "lower_quantile": LOWER_Q,
+        },
+        "cells_basket": cells,
+        "cells_btc_only": btc_cells,
+        "selected": chosen,
     }
     out = REPO / args.out
     out.mkdir(parents=True, exist_ok=True)
     (out / "result.json").write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
 
-    lines = [f"# H32 第一段（IS 事件研究）：{verdict}", "",
-             f"IS {splits['splits']['in_sample']}，24 幣等權籃子，0.2%/邊壓力成本，"
-             "超額報酬 = 淨報酬 − 同天數無條件平均。",
-             "", "| 方向 | 天數 | 事件數 | 平均超額 | 淨勝率 | 99% 下界 |", "|---|---|---|---|---|---|"]
+    lines = [
+        f"# H32 第一段（IS 事件研究）：{verdict}",
+        "",
+        f"IS {splits['splits']['in_sample']}，24 幣等權籃子，0.2%/邊壓力成本，"
+        "超額報酬 = 淨報酬 − 同天數無條件平均。",
+        "",
+        "| 方向 | 天數 | 事件數 | 平均超額 | 淨勝率 | 99% 下界 |",
+        "|---|---|---|---|---|---|",
+    ]
     for c in cells:
         wr = "n/a" if c["win_rate_net"] is None else f"{100 * c['win_rate_net']:.0f}%"
-        lines.append(f"| {c['direction']} | {c['horizon_days']} | {c['events']} | {_pct(c['mean_excess'])} "
-                     f"| {wr} | {_pct(c['ci99_lower'])} |")
-    lines += ["", "BTC 單獨（只報告，不用來判定）：", "", "| 方向 | 天數 | 事件數 | 平均超額 | 99% 下界 |",
-              "|---|---|---|---|---|"]
+        lines.append(
+            f"| {c['direction']} | {c['horizon_days']} | {c['events']} | {_pct(c['mean_excess'])} "
+            f"| {wr} | {_pct(c['ci99_lower'])} |"
+        )
+    lines += [
+        "",
+        "BTC 單獨（只報告，不用來判定）：",
+        "",
+        "| 方向 | 天數 | 事件數 | 平均超額 | 99% 下界 |",
+        "|---|---|---|---|---|",
+    ]
     for c in btc_cells:
-        lines.append(f"| {c['direction']} | {c['horizon_days']} | {c['events']} | {_pct(c['mean_excess'])} "
-                     f"| {_pct(c['ci99_lower'])} |")
-    lines += ["", f"選出：{chosen['direction']} {chosen['horizon_days']} 天" if chosen
-              else "選出：無 → H32 在 IS 否定，停止，不碰 OOS。", ""]
+        lines.append(
+            f"| {c['direction']} | {c['horizon_days']} | {c['events']} | {_pct(c['mean_excess'])} "
+            f"| {_pct(c['ci99_lower'])} |"
+        )
+    lines += [
+        "",
+        f"選出：{chosen['direction']} {chosen['horizon_days']} 天"
+        if chosen
+        else "選出：無 → H32 在 IS 否定，停止，不碰 OOS。",
+        "",
+    ]
     (out / "summary.md").write_text("\n".join(lines))
     print("\n".join(lines))
     return 0 if chosen else 1
