@@ -84,6 +84,18 @@ def add_shocks(
     return df
 
 
+def add_wicks(df: pd.DataFrame, first: int = 900, every: int = 300, depth: float = 0.05) -> pd.DataFrame:
+    """Give rare candles a long lower wick (low far below the body, close unchanged).
+
+    Gaussian candles never plunge and recover inside one hour, which
+    WickReboundV1 trades. Only the low of each wick candle changes.
+    """
+    df = df.copy()
+    for k in range(first, len(df), every):
+        df.loc[k, "low"] = min(df.loc[k, "open"], df.loc[k, "close"]) * (1 - depth)
+    return df
+
+
 def add_market_wave(df: pd.DataFrame, start: int = 540, fall: int = 60, rise: int = 48) -> pd.DataFrame:
     """Apply one shared sell-off and rebound (same candles on every pair).
 
@@ -146,7 +158,7 @@ def main() -> None:
                 # other pairs' shocks (IdioJumpFadeV1); only 1h futures data uses this.
                 df = add_shocks(df, first=800 + 17 * seed, recover=0.6)
             elif tf == "1h":
-                df = add_shocks(df)
+                df = add_wicks(add_shocks(df))
             elif not futures:
                 df = add_market_wave(df)
             handler.ohlcv_store(pair, tf, df, candle_type)
