@@ -86,6 +86,8 @@ STRATEGIES = [
     "BreadthThrustV1",
     "VolTimingV1",
     "QuickRevertV1",
+    "TsMomentumEqV1",
+    "WickReboundV1",
 ]
 # can_short = True -> USDT-M futures, 1x
 FUTURES_STRATEGIES = {
@@ -101,6 +103,7 @@ FUTURES_STRATEGIES = {
 # need a trained model; covered by tests/test_freqai.py instead.
 FREQAI_STRATEGIES = {
     "FreqaiReturnV1",
+    "TsMomentumMlV1",
 }
 
 

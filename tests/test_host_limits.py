@@ -54,3 +54,7 @@ def test_freqai_strategies_get_the_freqai_config():
         "--config", settings.config, "--config", research.FREQAI_CONFIG,
     ]  # fmt: skip
     assert research.config_args(settings, "TsMomentumV3", "spot") == ["--config", settings.config]
+    assert research.uses_freqai(settings, "TsMomentumMlV1")
+    assert research.config_args(settings, "TsMomentumMlV1", "spot") == [
+        "--config", settings.config, "--config", "user_data/config.research.freqai.TsMomentumMlV1.json",
+    ]  # fmt: skip
