@@ -113,9 +113,9 @@ Last updated: 2026-11-04
 | H30 | 固定三個 run 的等權重日報酬組合（每天再平衡）：H14 `20261020-074142_TsMomentumV3`、H15 `20261020-074339_TurtleRegimeV2`、H23 `20261021-135032_IdioJumpFadeV1`；三者邏輯不同、日報酬相關性低，組合使 OOS 日均報酬 CI 下界 > 0（7 關照舊，改用組合曲線算）。成員是看過 OOS 才挑的（選擇偏誤）。附帶 H30-spot（只用 H14 + H15）。事先登記：`research/proposals/2026-10-22-h30-combo.md`，`scripts/combo.py` 只跑一次 | （組合，無新策略） | **PASS（登記規則下，邊緣）**：OOS +55%、PF 1.68、DD 11.6%、日 Sharpe 2.22，日均 CI 下界 +0.42 bp/天（區塊 20 天 −0.52 bp）；但成員是看過 OOS 才挑的，且日相關近 0 有一部分是平倉日記帳的假象（H14~H15 月相關 0.78）。H30-spot（H14 + H15）**FAIL**，只敗 CI（−0.29 bp/天）。不提議 holdout（`research/combos/H30`、`research/combos/H30-spot`） |
 | H31 | 24 個現貨幣 4h：收盤 > 200 根 SMA 且 RSI(2) < 10 時買，+3% 停利、−6% 停損、滿 5 天出場，不調參；高勝率（打平約 69%）的小賺多次，使每筆淨期望值 > 0 且日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。另列勝率、每筆期望值、單日最大虧損、連敗、月度判準。事先登記：`research/proposals/2026-10-22-h31-quick-revert.md` | QuickRevertV1 | **FAIL**：OOS 勝率 64.9% 低於打平 67.3%，每筆 −0.22%，−16%，DD 31%，21 連敗（`20261022-070442_QuickRevertV1`） |
 | H32 | 跨交易所價差：Coinbase BTC-USD 對 Binance BTC/USDT（以 USDT-USD 換算）的每日價差，對前 90 天中位數與 MAD 標準化，|z| ≥ 2 為極端值；第一段只在 IS 量測 {溢價, 折價} × {1, 3, 7 天} 的 24 幣籃子超額報酬（0.2%/邊壓力成本，99% 單邊 CI），沒有格子過就停、不碰 OOS；有才做 `CoinbasePremiumV1` 跑一次 OOS 7 關。事先登記：`research/proposals/2026-11-04-h32-coinbase-premium.md` | CoinbasePremiumV1 | **IS 否定**（第一段，`research/studies/h32-stage1/`）：6 格都沒過 99% 下界，OOS 未使用；不做 V2 |
-| H33 | H14（TsMomentumV3 預設、24 幣）加權益曲線開關：已實現權益低於自己 30 天平均時不開新倉，其餘不變；避開連虧期，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。事先登記：`research/proposals/2026-11-04-h33-h35.md` | TsMomentumEqV1 | **事先登記**，尚未跑 |
+| H33 | H14（TsMomentumV3 預設、24 幣）加權益曲線開關：已實現權益低於自己 30 天平均時不開新倉，其餘不變；避開連虧期，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。事先登記：`research/proposals/2026-11-04-h33-h35.md` | TsMomentumEqV1 | **FAIL**（`20261104-092205_TsMomentumEqV1`）：只差日均 CI 與 Sharpe 比；OOS +7.4%（H14 +81.7%），開關擋掉的多是新趨勢初段，不做 V2 |
 | H34 | 24 個現貨幣 1h：最低價比開盤低 ≥ 3% 且下影線 ≥ 高低差 60% 的 K 線，下一根買、持有 12 小時、停損 −20%；盤中被吸收的強迫賣壓之後的反彈，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。事先登記：`research/proposals/2026-11-04-h33-h35.md` | WickReboundV1 | **事先登記**，尚未跑 |
-| H35 | H14 進出場不變，FreqAI LightGBM（每 30 天用前 180 天重訓）預測 9 天報酬 > 0.4% 才放行進場；模型只否決不加單，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。FreqAI 方向最後一次。事先登記：`research/proposals/2026-11-04-h33-h35.md` | TsMomentumMlV1 | **事先登記**，尚未跑 |
+| H35 | H14 進出場不變，FreqAI LightGBM（每 30 天用前 180 天重訓）預測 9 天報酬 > 0.4% 才放行進場；模型只否決不加單，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。FreqAI 方向最後一次。事先登記：`research/proposals/2026-11-04-h33-h35.md` | TsMomentumMlV1 | **FAIL**（`20261104-092645_TsMomentumMlV1`）：只差日均 CI（−1.94 bp/天，和 H14 相同）；OOS +31.8%、回撤 9.4%，效果等於縮小部位；FreqAI 方向結案 |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -253,6 +253,7 @@ Last updated: 2026-11-04
 - 2026-11-04：使用者上傳 Threads 研究方向整理，比對後在決策卡選「Coinbase Premium 極端值」。事先登記 H32：專案第一次用跨交易所資訊（H1–H31 都只用單一交易所價量）。分兩段：第一段只用 IS，6 格選一格（方向與持有天數），用 IS 選等於在 IS 上調參，沒有格子過就停、不消耗 OOS；第二段才是同一段 OOS 第 34 次，只跑一次。事前估計第一段找到效果約 25%、7 關全過約 3–5%。登記時只確認 Coinbase 公開 API 抓得到 1h K 線，沒有算任何價差。
 - 2026-11-04：H32 第一段結果：**FAIL（IS 否定）**，6 格沒有一格 99% 單邊下界 > 0（最好的是折價後 1 天，平均超額 +0.37%、下界 −0.97%，57 次）。依登記停止，**OOS 未使用，仍是 33 次**。使用者在決策卡選「在雲端沙箱跑」：第一段只算統計、不跑 Freqtrade，資料來自 Coinbase 公開 API 與 Binance 官方封存站 data.binance.vision（沙箱連得到，2026-11-04 確認），程式 `scripts/h32_premium_study.py`（PR #105）。溢價後籃子落後（7 天 −2.79%）只能做空才用得上，是看過結果才看到的，不另外登記。
 - 2026-11-04：使用者對剩下三個候選回「都繼續」。事先登記 H33（H14 權益曲線開關）、H34（1h 插針反彈）、H35（模型過濾 H14，FreqAI 最後一次），同一段 OOS 第 34–36 次，每個只跑一次 `--no-hyperopt`。`research.py` 改成 FreqAI 策略可有自己的設定檔（`config.research.freqai.<策略>.json`），H27 不變。
+- 2026-11-04：H33、H35 結果（同一段 OOS 第 34、35 次），兩個都 FAIL、依登記不做 V2。H33 權益開關讓 H14 的 OOS 從 +81.7% 掉到 +7.4%（擋到新趨勢初段），2022 只從約 −20% 改善到 −17.6%：**權益曲線、回撤停機類的 H14 疊加不再試**。H35 模型過濾把 OOS 報酬與回撤一起砍半，日均 CI 下界和 H14 一樣：模型等於縮小部位，**FreqAI 方向結案**。H34 因 GitHub Git Operations 故障（研究機 git fetch 失敗三次）尚未跑。
 
 ## 6. Holdout 使用紀錄
 
