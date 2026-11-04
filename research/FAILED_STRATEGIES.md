@@ -528,4 +528,12 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Failed gates:
   - oos_bootstrap_daily_mean_ci_lower: -0.00043310566869297044 not > 0.0
   - oos_to_is_daily_sharpe_ratio: 0.1871108230796423 not >= 0.3
+## 20261104-092645_TsMomentumMlV1 — TsMomentumMlV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H35 H14 entries filtered by FreqAI LightGBM 9-day return forecast above 0.4%; daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261104-092645_TsMomentumMlV1/summary.md](runs/20261104-092645_TsMomentumMlV1/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -0.00019411380328934622 not > 0.0
 - Analysis (why it failed, what to try or never retry): _pending_
