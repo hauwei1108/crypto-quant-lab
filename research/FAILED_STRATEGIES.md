@@ -518,3 +518,14 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Record: [studies/h32-stage1/summary.md](studies/h32-stage1/summary.md)
 - Result: no cell of 6 had a 99% one-sided lower bound > 0. Best: discount → 1 day, mean excess +0.37%, lower bound −0.97% (57 events). Premium cells were negative (7 days −2.79%), usable only short.
 - Analysis: the cross-exchange premium carries no long-side signal for this basket that survives costs in-sample; 29–76 events per cell are too few for a weak effect. **Decision: dead end, no V2.** Do not retry other z thresholds, windows, exchanges' premium on BTC, or short-side versions on this data.
+
+## 20261104-092205_TsMomentumEqV1 — TsMomentumEqV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H33 H14 plus equity-curve switch: no new entries while realized equity is below its 30-day average; daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261104-092205_TsMomentumEqV1/summary.md](runs/20261104-092205_TsMomentumEqV1/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -0.00043310566869297044 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: 0.1871108230796423 not >= 0.3
+- Analysis (why it failed, what to try or never retry): _pending_
