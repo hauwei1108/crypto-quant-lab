@@ -545,3 +545,14 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - **Root cause: the model filter cut risk and return together; the daily CI did not move.** Against H14: OOS +81.7% → +31.8%, max drawdown 17.4% → 9.4%, PF 1.96 → 1.76, daily Sharpe 1.61 → 1.18, and the daily-mean CI lower bound stayed at −1.94 bp/day (H14 −1.94). IS 2022 −10.8% (H14 about −20%), so in-sample the veto did skip part of the bad year, but OOS it mostly removed winners as well.
   - The model behaves like a smaller position size, not like a skill at telling winning from losing H14 entries. Together with H27 (model generating trades, FAIL), price/volume features with LightGBM add nothing usable on this pool.
   - **Decision: dead end, FreqAI direction closed** (pre-registered: H35 was the last FreqAI attempt). Lower drawdown alone is not a reason to switch the live candidates; if wanted, H14 at a smaller stake gives the same effect without a model.
+
+## 20261104-123316_WickReboundV1 — WickReboundV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H34 1h wick rebound: low 3% below open and lower wick at least 60% of range, buy next open, hold 12h; daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261104-123316_WickReboundV1/summary.md](runs/20261104-123316_WickReboundV1/summary.md)
+- Failed gates:
+  - oos_max_drawdown_account: 0.30025654711999994 not <= 0.25
+  - oos_bootstrap_daily_mean_ci_lower: -0.0007273383476090728 not > 0.0
+- Analysis (why it failed, what to try or never retry): _pending_
