@@ -509,3 +509,12 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - User-requested criteria (pre-registered): W1 win rate FAIL (64.9% < 65% and below the 67.3% break-even); W2 expectancy FAIL (both fee levels negative); W3 drawdown FAIL (30.5%); W4 worst day PASS (−4.9% of equity on 2024-10-01; up to 22 stop-losses closed the same day); W5 longest losing streak FAIL (21 trades in a row); W6 monthly FAIL (10 of 24 months positive); M1 nominal PASS (IS 68.0% vs 67.3% break-even).
   - The "small wins, occasional big loss" profile is exactly what was produced; the problem is that a 3-point drop in win rate (68% → 65%) between IS and OOS flips the sign, and RSI(2) dips in an uptrend do not bounce +3% often enough on this pool.
   - **Decision: FAIL, no V2** (pre-registered, outcome "high win rate but expectancy ≤ 0"). Together with H2 and H5 this closes the dip-buying family on this pool: different entries (Bollinger, RSI(14), RSI(2)) and exits (indicator, fixed TP/SL) all land at or below break-even after 0.1%/side fees. Do not retry other TP/SL ratios or RSI thresholds on this OOS.
+
+## H32 stage 1 — Coinbase Premium event study (in-sample only, no strategy run)
+
+- Verdict: FAIL (stage 1, pre-registered in `research/proposals/2026-11-04-h32-coinbase-premium.md`)
+- Hypothesis: extreme daily Coinbase BTC-USD vs Binance BTC/USDT premium (|z| ≥ 2 vs prior 90-day median/MAD) predicts the 24-pair basket's 1/3/7-day excess return after 0.2%/side stress cost.
+- Data: IS 20200101-20230701 only (Coinbase public API + data.binance.vision); OOS and holdout never downloaded.
+- Record: [studies/h32-stage1/summary.md](studies/h32-stage1/summary.md)
+- Result: no cell of 6 had a 99% one-sided lower bound > 0. Best: discount → 1 day, mean excess +0.37%, lower bound −0.97% (57 events). Premium cells were negative (7 days −2.79%), usable only short.
+- Analysis: the cross-exchange premium carries no long-side signal for this basket that survives costs in-sample; 29–76 events per cell are too few for a weak effect. **Decision: dead end, no V2.** Do not retry other z thresholds, windows, exchanges' premium on BTC, or short-side versions on this data.

@@ -73,3 +73,7 @@
 - 事件區塊 bootstrap：stationary bootstrap，平均區塊長 3 個事件，10,000 次，seed 42，取第 1 百分位當 99% 單邊下界。
 - 無條件平均：IS 內每一天 00:00 UTC 進場、持有同天數的籃子毛報酬平均。
 - 結束碼：0 = 有格子過（進第二段）、1 = 沒有（H32 否定）、2 = NOT VERIFIED（資料問題）。
+
+## 8. 執行紀錄
+
+- 2026-11-04：使用者在決策卡選「在雲端沙箱跑」。第一段在 Claude Code 沙箱執行 `python3 scripts/h32_premium_study.py`（commit 8757099，和 main 上 ruff 格式化後的版本邏輯相同），結果在 `research/studies/h32-stage1/`：**FAIL，H32 在 IS 否定，停止，不碰 OOS。**
