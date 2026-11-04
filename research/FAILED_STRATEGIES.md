@@ -555,4 +555,9 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Failed gates:
   - oos_max_drawdown_account: 0.30025654711999994 not <= 0.25
   - oos_bootstrap_daily_mean_ci_lower: -0.0007273383476090728 not > 0.0
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - **Invalid test: the registered 12-hour exit never fired.** The strategy sets `use_exit_signal = False`, and Freqtrade 2026.9 only calls `custom_exit` when `use_exit_signal` is True (`IStrategy.should_exit`). Every trade therefore stayed open until the −20% stoploss or the end of the backtest: IS trades lasted up to 28,834 hours (VET, ADA, FET bought in March 2020 and held into 2021 for +10,000% ROI exits), OOS top trades are XRP, XLM, BTC held from 2023–2024 to the end. The +637% IS and +26% OOS are buy-and-hold-after-a-wick with a −20% stop, not H34.
+  - The verdict FAIL stands for the code that ran, but **H34 itself (buy the wick, hold 12h) is NOT VERIFIED**. The unit test called `custom_exit` directly, so it passed without checking that Freqtrade would reach it.
+  - Same bug in `QuickRevertV1` (H31): its 5-day time stop never fired; 148 of 1,774 OOS trades ran past 5 days (longest 34 days, summed profit ratio −2.16). H31 still had its +3% / −6% exits and failed on win rate (64.9% vs 67.3% break-even), so its conclusion likely holds, but the run did not test the exact registered rule.
+  - Guard added: `tests/test_strategies.py::test_custom_exit_is_reachable` fails any new strategy that overrides `custom_exit` with `use_exit_signal = False`.
+  - Decision: whether to run a corrected version once is the user's call (it would be another use of the same OOS window).
