@@ -571,4 +571,8 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
 - Failed gates:
   - oos_bootstrap_daily_mean_ci_lower: -7.400819315806657e-05 not > 0.0
   - oos_to_is_daily_sharpe_ratio: None not >= 0.3
-- Analysis (why it failed, what to try or never retry): _pending_
+- Analysis (why it failed, what to try or never retry):
+  - Valid test this time: 2,875 of 3,006 IS trades and 889 of 912 OOS trades closed at exactly 12 hours (`time_12h`); the rest were stopped out or ended earlier.
+  - **Root cause: no edge in-sample; the OOS gain is one regime.** IS −36.4% (PF 0.89, every year 2020–2022 negative, mean −0.26% per trade, win rate 50%) while OOS +18.2% (+9.6% at 0.2%/side stress, PF 1.28, DD 15.9%). Five of seven gates pass, but the daily-mean CI lower bound is −0.74 bp/day and the OOS/IS Sharpe ratio is undefined because IS Sharpe is negative. An effect that loses for three and a half years and then works for two is not evidence of a rebound edge; it matches the 2023–2025 market being kinder to dip buys.
+  - Fourth failure of the "buy the plunge" family on this pool (H18, H23 long side, H31, H34). Requiring the recovery inside the candle did not change the in-sample result.
+  - **Decision: dead end, family closed.** No V3, no other thresholds or holding times.
