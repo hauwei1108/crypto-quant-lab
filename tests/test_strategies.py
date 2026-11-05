@@ -18,6 +18,8 @@ def _analyze(strategy, df):
     return df
 
 
+NO_EXIT_SIGNAL = {"WickReboundV2"}
+
 ALLOWED_TIMEFRAMES = {"1h", "4h"}  # must match research/splits.json "timeframes"
 
 
@@ -61,7 +63,9 @@ def test_strategy_generates_entries_and_exits(name, candles_by_tf):
     strategy = load_strategy(name)
     df = _analyze(strategy, candles_by_tf[strategy.timeframe])
     assert df["enter_long"].sum() > 0
-    if strategy.use_exit_signal:  # otherwise exits come only from ROI / stoploss / custom_exit
+    # use_exit_signal False: exits come only from ROI / stoploss. NO_EXIT_SIGNAL:
+    # use_exit_signal is True only so Freqtrade calls custom_exit (time stop).
+    if strategy.use_exit_signal and name not in NO_EXIT_SIGNAL:
         assert df["exit_long"].sum() > 0
     if strategy.can_short:
         assert df["enter_short"].sum() > 0
