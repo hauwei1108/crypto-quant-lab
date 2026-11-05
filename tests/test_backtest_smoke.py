@@ -45,3 +45,8 @@ def test_backtest_runs(name, offline_markets, synthetic_datadir, tmp_path):
         assert {t["leverage"] for t in trades} == {1.0}
         assert any(t["is_short"] for t in trades) and any(not t["is_short"] for t in trades)
         assert any(t["funding_fees"] for t in trades), "funding must be charged"
+    if name == "WickReboundV2":  # the 12h time stop must actually fire in a real backtest
+        reasons = {t["exit_reason"] for t in stats["trades"]}
+        assert "time_12h" in reasons
+        overrun = [t for t in stats["trades"] if t["trade_duration"] > 13 * 60]
+        assert all(t["exit_reason"] in ("stop_loss", "force_exit") for t in overrun)

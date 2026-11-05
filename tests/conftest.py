@@ -88,6 +88,7 @@ STRATEGIES = [
     "QuickRevertV1",
     "TsMomentumEqV1",
     "WickReboundV1",
+    "WickReboundV2",
 ]
 # can_short = True -> USDT-M futures, 1x
 FUTURES_STRATEGIES = {

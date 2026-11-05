@@ -40,3 +40,16 @@ def test_time_stop_12h():
     assert s.custom_exit("ETH/USDT", t, t.open_date_utc + timedelta(hours=11), 1.0, 0.0) is None
     assert s.custom_exit("ETH/USDT", t, t.open_date_utc + timedelta(hours=12), 1.0, 0.0) == "time_12h"
     assert s.use_exit_signal is False and s.minimal_roi == {0: 100} and s.stoploss == -0.20
+
+
+def test_v2_same_rules_and_reachable_exit():
+    v1, v2 = load_strategy(NAME), load_strategy("WickReboundV2")
+    assert v2.use_exit_signal is True
+    df = _frame([[100, 101, 96, 100], [100, 101, 96, 97], [100, 100, 97, 99.8]])
+    meta = {"pair": "ETH/USDT"}
+    a = v1.advise_exit(v1.advise_entry(v1.advise_indicators(df.copy(), meta), meta), meta)
+    b = v2.advise_exit(v2.advise_entry(v2.advise_indicators(df.copy(), meta), meta), meta)
+    assert a["enter_long"].fillna(0).tolist() == b["enter_long"].fillna(0).tolist()
+    assert b["exit_long"].fillna(0).sum() == 0
+    for attr in ("min_drop", "min_wick_share", "max_hold", "stoploss", "minimal_roi", "timeframe"):
+        assert getattr(v1, attr) == getattr(v2, attr)
