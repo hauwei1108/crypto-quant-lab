@@ -1,0 +1,40 @@
+{
+  "as_of_utc": "2026-11-05T09:59Z",
+  "upbit_krw_markets_listed_now": 300,
+  "status": {
+    "excluded (not a new-coin listing)": 8,
+    "Binance < 30 days before": 107,
+    "event": 94,
+    "not on Binance USDT": 88,
+    "Binance delisted before": 3
+  },
+  "events_by_split": {
+    "pre-IS": 1,
+    "IS": 23,
+    "OOS": 28,
+    "holdout": 36,
+    "after": 6
+  },
+  "events_by_year": {
+    "2018": 1,
+    "2020": 7,
+    "2021": 9,
+    "2022": 3,
+    "2023": 7,
+    "2024": 12,
+    "2025": 30,
+    "2026": 25
+  },
+  "all_krw_by_year": {
+    "2017": 18,
+    "2018": 22,
+    "2019": 11,
+    "2020": 22,
+    "2021": 11,
+    "2022": 5,
+    "2023": 12,
+    "2024": 32,
+    "2025": 84,
+    "2026": 83
+  }
+}

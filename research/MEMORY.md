@@ -1,6 +1,6 @@
 # Research Memory
 
-Last updated: 2026-11-04
+Last updated: 2026-11-05
 
 > 規則見 `.claude/skills/research-memory/SKILL.md`。事實必須引用 run_id；沒有 run_id 的都是假說。
 
@@ -116,6 +116,7 @@ Last updated: 2026-11-04
 | H33 | H14（TsMomentumV3 預設、24 幣）加權益曲線開關：已實現權益低於自己 30 天平均時不開新倉，其餘不變；避開連虧期，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。事先登記：`research/proposals/2026-11-04-h33-h35.md` | TsMomentumEqV1 | **FAIL**（`20261104-092205_TsMomentumEqV1`）：只差日均 CI 與 Sharpe 比；OOS +7.4%（H14 +81.7%），開關擋掉的多是新趨勢初段，不做 V2 |
 | H34 | 24 個現貨幣 1h：最低價比開盤低 ≥ 3% 且下影線 ≥ 高低差 60% 的 K 線，下一根買、持有 12 小時、停損 −20%；盤中被吸收的強迫賣壓之後的反彈，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。事先登記：`research/proposals/2026-11-04-h33-h35.md` | WickReboundV1 | **FAIL，但無效測試**：`use_exit_signal = False` 使 12 小時出場從未觸發，實際跑成「插針後買入持有、−20% 停損」（IS +637%、OOS +26%、DD 30%、CI 下界 −0.07%/日）；H34 本身 NOT VERIFIED（`20261104-123316_WickReboundV1`） |；修正版 WickReboundV2（同一段 OOS 第 37 次）**FAIL**：12 小時出場確實觸發，IS −36%（2020–2022 每年虧）、OOS +18%（壓力 +9.6%）、DD 16%，7 關過 5 關，敗在日均 CI 下界 −0.74 bp/日與 IS Sharpe 為負（`20261105-012841_WickReboundV2`）
 | H35 | H14 進出場不變，FreqAI LightGBM（每 30 天用前 180 天重訓）預測 9 天報酬 > 0.4% 才放行進場；模型只否決不加單，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。FreqAI 方向最後一次。事先登記：`research/proposals/2026-11-04-h33-h35.md` | TsMomentumMlV1 | **FAIL**（`20261104-092645_TsMomentumMlV1`）：只差日均 CI（−1.94 bp/天，和 H14 相同）；OOS +31.8%、回撤 9.4%，效果等於縮小部位；FreqAI 方向結案 |
+| H36 | Upbit KRW 跨所上架跟進：幣已在 Binance 上市滿 30 天，Upbit KRW 第一根 1h K 線完成後下一根 Binance USDT 現貨開盤買、滿 24 小時賣，不停損、不調參；Upbit 新買盤帶來短期漂移。來源：2026-11-05 Threads 方向檔 A（作者自己延伸，不是 Threads 上的回測） | （未寫策略） | **Coverage 停止，NOT VERIFIED**（`research/studies/h36-upbit-coverage/`）：合格事件 OOS 只有約 28 個（< 30 筆門檻）、IS 約 23 個；Upbit 已下架的 KRW 市場 API 回 404，幣池無法含下架幣（倖存者偏誤）。沒看任何報酬，OOS 未使用 |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
 
@@ -256,6 +257,8 @@ Last updated: 2026-11-04
 - 2026-11-04：H33、H35 結果（同一段 OOS 第 34、35 次），兩個都 FAIL、依登記不做 V2。H33 權益開關讓 H14 的 OOS 從 +81.7% 掉到 +7.4%（擋到新趨勢初段），2022 只從約 −20% 改善到 −17.6%：**權益曲線、回撤停機類的 H14 疊加不再試**。H35 模型過濾把 OOS 報酬與回撤一起砍半，日均 CI 下界和 H14 一樣：模型等於縮小部位，**FreqAI 方向結案**。H34 因 GitHub Git Operations 故障（研究機 git fetch 失敗三次）尚未跑。
 - 2026-11-04：H34 跑了（同一段 OOS 第 36 次），判定 FAIL，但**是無效測試**：Freqtrade 2026.9 只在 `use_exit_signal = True` 時呼叫 `custom_exit`，WickReboundV1 設成 False，12 小時出場從未發生，交易一路抱到停損或回測結束。同樣的錯也在 H31 QuickRevertV1（5 天出場沒觸發，OOS 148 筆超過 5 天；有 +3%/−6% 出場且勝率不夠，結論大概不變）。新增測試擋住這種寫法。是否用修正版再跑一次 H34 由使用者決定。
 - 2026-11-05：使用者選「修正後再跑一次」。WickReboundV2（規則同 V1，只修出場開關）同一段 OOS 第 37 次：FAIL。IS 三年半虧 36%、OOS 兩年賺 18%，像是 2023–2025 行情較適合接刀，不是插針反彈本身的優勢。**急跌接刀家族（H18、H23 做多那邊、H31、H34）收掉**，不做 V3。
+
+- 2026-11-05：使用者上傳第二份 Threads 方向檔（`crypto_event_lowfreq_directions_2026-11-05.md`，不進 repo）。A「Upbit 上架跟進」記為 H36，依檔案要求先做 Coverage：事件數不足 30 就不跑績效。結果 OOS 只有約 28 個合格事件、Upbit 下架市場查不到，**停止，NOT VERIFIED，OOS 未使用，仍是 37 次**。若要重啟，前提是找到含已下架幣的 Upbit 上架紀錄（例如公告歷史），且 OOS 事件 ≥ 30；不改 splits。B「BTC 20 日線」不當新假說（趨勢家族、和 H14 高度相關），**待辦**：H14／H15 報告加 BTC 20 日線與 200 日線兩條基準（隔日開盤進出、0.1%/邊）。allencheng7575 的 Threads 系列降級為線索、不當支持證據（插針 #17 已在 H34 失敗、Coinbase 溢價 #18 只測約兩年）；新上架買進持有已有負面證據（同系列 #11 中位數約 −20%、引用 Messari 2025 年 Binance 上市幣平均 −71%，二手、NOT VERIFIED），不測。
 
 ## 6. Holdout 使用紀錄
 
