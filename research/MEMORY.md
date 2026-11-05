@@ -114,7 +114,7 @@ Last updated: 2026-11-04
 | H31 | 24 個現貨幣 4h：收盤 > 200 根 SMA 且 RSI(2) < 10 時買，+3% 停利、−6% 停損、滿 5 天出場，不調參；高勝率（打平約 69%）的小賺多次，使每筆淨期望值 > 0 且日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。另列勝率、每筆期望值、單日最大虧損、連敗、月度判準。事先登記：`research/proposals/2026-10-22-h31-quick-revert.md` | QuickRevertV1 | **FAIL**：OOS 勝率 64.9% 低於打平 67.3%，每筆 −0.22%，−16%，DD 31%，21 連敗（`20261022-070442_QuickRevertV1`） |
 | H32 | 跨交易所價差：Coinbase BTC-USD 對 Binance BTC/USDT（以 USDT-USD 換算）的每日價差，對前 90 天中位數與 MAD 標準化，|z| ≥ 2 為極端值；第一段只在 IS 量測 {溢價, 折價} × {1, 3, 7 天} 的 24 幣籃子超額報酬（0.2%/邊壓力成本，99% 單邊 CI），沒有格子過就停、不碰 OOS；有才做 `CoinbasePremiumV1` 跑一次 OOS 7 關。事先登記：`research/proposals/2026-11-04-h32-coinbase-premium.md` | CoinbasePremiumV1 | **IS 否定**（第一段，`research/studies/h32-stage1/`）：6 格都沒過 99% 下界，OOS 未使用；不做 V2 |
 | H33 | H14（TsMomentumV3 預設、24 幣）加權益曲線開關：已實現權益低於自己 30 天平均時不開新倉，其餘不變；避開連虧期，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。事先登記：`research/proposals/2026-11-04-h33-h35.md` | TsMomentumEqV1 | **FAIL**（`20261104-092205_TsMomentumEqV1`）：只差日均 CI 與 Sharpe 比；OOS +7.4%（H14 +81.7%），開關擋掉的多是新趨勢初段，不做 V2 |
-| H34 | 24 個現貨幣 1h：最低價比開盤低 ≥ 3% 且下影線 ≥ 高低差 60% 的 K 線，下一根買、持有 12 小時、停損 −20%；盤中被吸收的強迫賣壓之後的反彈，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。事先登記：`research/proposals/2026-11-04-h33-h35.md` | WickReboundV1 | **FAIL，但無效測試**：`use_exit_signal = False` 使 12 小時出場從未觸發，實際跑成「插針後買入持有、−20% 停損」（IS +637%、OOS +26%、DD 30%、CI 下界 −0.07%/日）；H34 本身 NOT VERIFIED（`20261104-123316_WickReboundV1`） |
+| H34 | 24 個現貨幣 1h：最低價比開盤低 ≥ 3% 且下影線 ≥ 高低差 60% 的 K 線，下一根買、持有 12 小時、停損 −20%；盤中被吸收的強迫賣壓之後的反彈，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。事先登記：`research/proposals/2026-11-04-h33-h35.md` | WickReboundV1 | **FAIL，但無效測試**：`use_exit_signal = False` 使 12 小時出場從未觸發，實際跑成「插針後買入持有、−20% 停損」（IS +637%、OOS +26%、DD 30%、CI 下界 −0.07%/日）；H34 本身 NOT VERIFIED（`20261104-123316_WickReboundV1`） |；修正版 WickReboundV2（同一段 OOS 第 37 次）**FAIL**：12 小時出場確實觸發，IS −36%（2020–2022 每年虧）、OOS +18%（壓力 +9.6%）、DD 16%，7 關過 5 關，敗在日均 CI 下界 −0.74 bp/日與 IS Sharpe 為負（`20261105-012841_WickReboundV2`）
 | H35 | H14 進出場不變，FreqAI LightGBM（每 30 天用前 180 天重訓）預測 9 天報酬 > 0.4% 才放行進場；模型只否決不加單，使日均報酬 CI 下界 > 0（0.2%/邊壓力成本）。FreqAI 方向最後一次。事先登記：`research/proposals/2026-11-04-h33-h35.md` | TsMomentumMlV1 | **FAIL**（`20261104-092645_TsMomentumMlV1`）：只差日均 CI（−1.94 bp/天，和 H14 相同）；OOS +31.8%、回撤 9.4%，效果等於縮小部位；FreqAI 方向結案 |
 
 建議順序：每個策略先跑 `--no-hyperopt`（預設參數基準），再跑完整 pipeline，比較兩者 OOS 差異以判斷過擬合。
@@ -255,6 +255,7 @@ Last updated: 2026-11-04
 - 2026-11-04：使用者對剩下三個候選回「都繼續」。事先登記 H33（H14 權益曲線開關）、H34（1h 插針反彈）、H35（模型過濾 H14，FreqAI 最後一次），同一段 OOS 第 34–36 次，每個只跑一次 `--no-hyperopt`。`research.py` 改成 FreqAI 策略可有自己的設定檔（`config.research.freqai.<策略>.json`），H27 不變。
 - 2026-11-04：H33、H35 結果（同一段 OOS 第 34、35 次），兩個都 FAIL、依登記不做 V2。H33 權益開關讓 H14 的 OOS 從 +81.7% 掉到 +7.4%（擋到新趨勢初段），2022 只從約 −20% 改善到 −17.6%：**權益曲線、回撤停機類的 H14 疊加不再試**。H35 模型過濾把 OOS 報酬與回撤一起砍半，日均 CI 下界和 H14 一樣：模型等於縮小部位，**FreqAI 方向結案**。H34 因 GitHub Git Operations 故障（研究機 git fetch 失敗三次）尚未跑。
 - 2026-11-04：H34 跑了（同一段 OOS 第 36 次），判定 FAIL，但**是無效測試**：Freqtrade 2026.9 只在 `use_exit_signal = True` 時呼叫 `custom_exit`，WickReboundV1 設成 False，12 小時出場從未發生，交易一路抱到停損或回測結束。同樣的錯也在 H31 QuickRevertV1（5 天出場沒觸發，OOS 148 筆超過 5 天；有 +3%/−6% 出場且勝率不夠，結論大概不變）。新增測試擋住這種寫法。是否用修正版再跑一次 H34 由使用者決定。
+- 2026-11-05：使用者選「修正後再跑一次」。WickReboundV2（規則同 V1，只修出場開關）同一段 OOS 第 37 次：FAIL。IS 三年半虧 36%、OOS 兩年賺 18%，像是 2023–2025 行情較適合接刀，不是插針反彈本身的優勢。**急跌接刀家族（H18、H23 做多那邊、H31、H34）收掉**，不做 V3。
 
 ## 6. Holdout 使用紀錄
 

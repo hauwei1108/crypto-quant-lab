@@ -561,3 +561,18 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Same bug in `QuickRevertV1` (H31): its 5-day time stop never fired; 148 of 1,774 OOS trades ran past 5 days (longest 34 days, summed profit ratio −2.16). H31 still had its +3% / −6% exits and failed on win rate (64.9% vs 67.3% break-even), so its conclusion likely holds, but the run did not test the exact registered rule.
   - Guard added: `tests/test_strategies.py::test_custom_exit_is_reachable` fails any new strategy that overrides `custom_exit` with `use_exit_signal = False`.
   - Decision: whether to run a corrected version once is the user's call (it would be another use of the same OOS window).
+
+## 20261105-012841_WickReboundV2 — WickReboundV2 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H34 (V2, exit bug fixed) 1h wick rebound: low 3% below open and lower wick at least 60% of range, buy next open, hold 12h; daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261105-012841_WickReboundV2/summary.md](runs/20261105-012841_WickReboundV2/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -7.400819315806657e-05 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - Valid test this time: 2,875 of 3,006 IS trades and 889 of 912 OOS trades closed at exactly 12 hours (`time_12h`); the rest were stopped out or ended earlier.
+  - **Root cause: no edge in-sample; the OOS gain is one regime.** IS −36.4% (PF 0.89, every year 2020–2022 negative, mean −0.26% per trade, win rate 50%) while OOS +18.2% (+9.6% at 0.2%/side stress, PF 1.28, DD 15.9%). Five of seven gates pass, but the daily-mean CI lower bound is −0.74 bp/day and the OOS/IS Sharpe ratio is undefined because IS Sharpe is negative. An effect that loses for three and a half years and then works for two is not evidence of a rebound edge; it matches the 2023–2025 market being kinder to dip buys.
+  - Fourth failure of the "buy the plunge" family on this pool (H18, H23 long side, H31, H34). Requiring the recovery inside the candle did not change the in-sample result.
+  - **Decision: dead end, family closed.** No V3, no other thresholds or holding times.
