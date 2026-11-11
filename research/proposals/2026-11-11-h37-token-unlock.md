@@ -103,3 +103,7 @@
 - 結束碼：0 = 有格子過、1 = 沒有（H37 否定）、2 = NOT VERIFIED（資料問題或 4 格都不到 30 筆）。
 
 流程上的偏離（照實記錄）：登記 PR #119 開出時，CI 的「host scripts on Python 3.9」因為 GitHub runner 升級到 Ubuntu 26.04、找不到 Python 3.9 而失敗，和本 PR 內容無關，修正在 PR #118（改 workflow，等使用者加標籤）。所以登記還沒 merge 就跑第一段。登記內容以 commit `57b7db5`（2026-11-11 推上 GitHub）為準，早於任何價格下載。
+
+## 8. 執行紀錄
+
+- 2026-11-11：第一段在 Claude Code 沙箱執行一次 `python3 scripts/h37_unlock_study.py --index <2026-11-11 下載的 emissionsIndex>`（commit ba4c5af 的程式），結果在 `research/studies/h37-stage1/`：**FAIL，H37 在 IS 否定，停止，不碰 OOS（仍是 37 次）。** 4 格事件數 50–54（16–17 個代幣），平均淨報酬全部為負，99% 下界 −6% 到 −64%。分析見 `research/FAILED_STRATEGIES.md`。

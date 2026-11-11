@@ -576,3 +576,15 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - **Root cause: no edge in-sample; the OOS gain is one regime.** IS −36.4% (PF 0.89, every year 2020–2022 negative, mean −0.26% per trade, win rate 50%) while OOS +18.2% (+9.6% at 0.2%/side stress, PF 1.28, DD 15.9%). Five of seven gates pass, but the daily-mean CI lower bound is −0.74 bp/day and the OOS/IS Sharpe ratio is undefined because IS Sharpe is negative. An effect that loses for three and a half years and then works for two is not evidence of a rebound edge; it matches the 2023–2025 market being kinder to dip buys.
   - Fourth failure of the "buy the plunge" family on this pool (H18, H23 long side, H31, H34). Requiring the recovery inside the candle did not change the in-sample result.
   - **Decision: dead end, family closed.** No V3, no other thresholds or holding times.
+
+## H37 stage 1 — token unlock event study (in-sample only, no strategy run)
+
+- 事先登記：`research/proposals/2026-11-11-h37-token-unlock.md`；結果：`research/studies/h37-stage1/`（2026-11-11，沙箱，只跑一次）。
+- 規則：DefiLlama 解鎖資料集裡團隊或投資人的一次性解鎖（≥ 1% 最大供給量），做空該代幣 Binance 永續、做多等額 BTC 永續，0.15%/邊 × 4 邊，含資金費。4 格：解鎖前 30、14、7 天到解鎖日，解鎖後 7 天。
+- 判定：**FAIL**。4 格事件數 50–54，平均淨報酬 −12.4%、−4.8%、−1.4%、−2.0%，99% 下界 −63.5%、−25.9%、−12.0%、−6.0%，平均超額全部 ≤ 0。OOS 未使用。
+- 為什麼失敗：
+  - 多數時候是賺的（前 30 天中位數 +9.5%、勝率 68%），但 1 倍空單的虧損沒有上限。2021-01 山寨幣大漲時的兩筆（ALPHA −726%、AVAX −297%）就把其他全部吃掉。這是「賣出尾部風險」的形狀，不是穩定的優勢。
+  - 樣本很集中：213 筆事件有 111 筆的代號在 Binance 沒有永續，另有約 50 筆是當時合約還沒上市；剩下 16–17 個代幣，AVAX、IMX、HBAR 三個佔一半。
+  - 同一批代幣平常對 BTC 做空就是虧的（無條件平均 −1.2% 到 −7.4%），解鎖前並沒有比較好。
+- 不做的事：不加停損、不改規模門檻或窗口重試。規模 ≥ 5% 的子集 8 筆看起來是正的（前 30 天 +21%），但樣本太少、又是事後才看到，要做必須另外登記，而且只能用 OOS 之後的新資料。
+- 已知限制：時間表是現行版本（偏樂觀的方向），結果仍然是負的，所以這個偏誤不影響結論。
