@@ -45,18 +45,41 @@ jobs:
           echo "FAIL: paper/ may only change in a human promotion PR labelled paper-promotion-approved"
           exit 1
 
-  host-compat:
-    name: host scripts on Python 3.9 (EC2 Amazon Linux 2023)
+  live-guard:
+    name: live-guard (owner-approved live/deploy changes only)
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
         with:
-          python-version: "3.9"
+          fetch-depth: 0
+      - name: Block live/, deploy/ and CI changes without approval label
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'live-change-approved') }}
+        run: |
+          # Small live experiment (CLAUDE.md rule 1): anything that can touch real money or the
+          # /cql-live/ secrets (IAM, SSM document, EC2 entry script, live config, this workflow)
+          # needs the owner to add the label. Claude never adds this label.
+          changed=$(git diff --name-only "origin/${BASE_REF}...HEAD" -- live/ deploy/ .github/workflows/ CLAUDE.md)
+          if [ -z "$changed" ]; then echo "live/deploy untouched: PASS"; exit 0; fi
+          echo "guarded paths changed:"; echo "$changed"
+          if [ "$APPROVED" = "true" ]; then echo "label live-change-approved present: PASS"; exit 0; fi
+          echo "FAIL: these paths may only change in a PR the owner labels live-change-approved"
+          exit 1
+
+  host-compat:
+    name: host scripts on Python 3.9 (EC2 Amazon Linux 2023)
+    runs-on: ubuntu-latest
+    # ubuntu-latest (26.04) has no Python 3.9 for setup-python; use the official image instead.
+    container: python:3.9-slim
+    steps:
+      - uses: actions/checkout@v4
       - run: pip install pytest==8.3.5
       - run: python scripts/research.py --help
-      - run: python -m pytest tests/test_validation.py tests/test_safety.py tests/test_live_readiness.py
+      - run: python -m pytest tests/test_validation.py tests/test_safety.py tests/test_live_readiness.py tests/test_live_heartbeat.py
       - run: python scripts/live_readiness.py --help
+      - run: python scripts/live_heartbeat.py --help
 
   test:
     name: lint + tests (freqtrade 2026.9, synthetic data)

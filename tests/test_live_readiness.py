@@ -108,6 +108,39 @@ def test_mature_bot_every_operational_gate(repo):
     assert not rep["promotion_eligible"]
 
 
+def test_experiment_track(repo):
+    now = START + timedelta(days=20)
+    trades = [(1 + i, 0.04, 1.5) for i in range(12)]
+    _bot(repo, trades, logs=[_heartbeat(now - timedelta(minutes=1))])
+    rep, g = _eval(repo, now)
+    assert g["research_verdict"] == "FAIL" and rep["verdict"] == "FAIL"  # PASS route unchanged
+    exp = {x["gate"]: x["result"] for x in rep["experiment"]["gates"]}
+    assert exp["candidate"] == exp["research_gates_except_waived"] == "PASS"  # only the CI gate fails
+    assert exp["min_days"] == exp["min_closed_trades"] == "PASS"  # option B: 14 days, 10 trades
+    assert "research_verdict" not in exp
+    gates_path = repo / "live" / "live_gates.json"
+    gates = json.loads(gates_path.read_text())
+    gates["experiment_l1"]["sim_check"]["selected"] = "A"
+    gates_path.write_text(json.dumps(gates))
+    rep, _ = _eval(repo, now)
+    exp = {x["gate"]: x["result"] for x in rep["experiment"]["gates"]}
+    assert exp["min_days"] == exp["min_closed_trades"] == "FAIL"  # option A: 60 days, 30 trades
+    gates["experiment_l1"]["research_gates_waived"] = []
+    gates_path.write_text(json.dumps(gates))
+    rep, _ = _eval(repo, now)
+    assert rep["experiment"]["gates"][1]["result"] == "FAIL"
+
+
+def test_experiment_gates_file():
+    e = json.loads((REPO_ROOT / "live" / "live_gates.json").read_text())["experiment_l1"]
+    assert e["research_gates_waived"] == ["oos_bootstrap_daily_mean_ci_lower"]
+    assert e["market"] == "spot" and e["capital"]["max_capital_usdt_total"] <= 2000
+    cap = e["capital"]
+    assert cap["max_capital_usdt_per_bot"] * len(e["candidates"]) <= cap["max_capital_usdt_total"]
+    assert 0 < e["kill_rules"]["max_daily_loss_fraction"] < e["kill_rules"]["max_total_loss_fraction"] <= 0.25
+    assert e["sim_check"]["selected"] in e["sim_check"]["options"]
+
+
 def test_operational_failures(repo):
     now = START + timedelta(days=3)
     logs = [
@@ -173,9 +206,10 @@ BOTS = json.loads((REPO_ROOT / "forward" / "BOTS.json").read_text())
 
 @pytest.mark.parametrize("name", sorted(BOTS))
 def test_every_forward_bot_frozen_from_its_run(name):
+    strategy = BOTS[name].get("strategy", name)
     lock = json.loads((REPO_ROOT / BOTS[name]["lock"]).read_text())
     run = json.loads((REPO_ROOT / "research" / "runs" / lock["source_run_id"] / "run.json").read_text())
-    assert lock["strategy"] == name == run["strategy"]["name"]
+    assert lock["strategy"] == strategy == run["strategy"]["name"]
     strat = (REPO_ROOT / lock["strategy_file"]).read_bytes()
     assert hashlib.sha256(strat).hexdigest() == run["strategy"]["sha256"]
     assert lock["research_verdict"] == run["verdict"] and not lock["promotion_eligible"]
@@ -186,12 +220,23 @@ def test_every_forward_bot_frozen_from_its_run(name):
     api = fwd["api_server"]  # monitoring only: secrets come from the EC2-only env file
     assert api["enabled"] and api["listen_port"] == 8080
     assert api["password"] == api["jwt_secret_key"] == api["ws_token"] == ""
-    for key in ("trading_mode", "stake_currency", "stake_amount", "max_open_trades", "dry_run_wallet"):
+    pairs = research["exchange"]["pair_whitelist"]
+    wallet = research["dry_run_wallet"]
+    if fwd["exchange"]["name"] == "bitget":  # small live experiment: venue and capital cap differ
+        experiment = json.loads((REPO_ROOT / "live" / "live_gates.json").read_text())["experiment_l1"]
+        assert lock["track"] == "experiment_l1" and strategy in experiment["candidates"]
+        assert fwd["trading_mode"] == experiment["market"] == "spot"
+        pairs = [p for p in pairs if p != "DASH/USDT"]  # not listed on Bitget spot (2026-10-21)
+        wallet = experiment["capital"]["max_capital_usdt_per_bot"]
+    else:
+        assert fwd["exchange"]["name"] == research["exchange"]["name"]
+    for key in ("trading_mode", "stake_currency", "stake_amount", "max_open_trades"):
         assert fwd[key] == research[key], key
+    assert fwd["dry_run_wallet"] == wallet
     assert fwd.get("margin_mode") == research.get("margin_mode")
-    assert fwd["exchange"]["pair_whitelist"] == research["exchange"]["pair_whitelist"]
+    assert fwd["exchange"]["pair_whitelist"] == pairs
     compose = (REPO_ROOT / BOTS[name]["compose"]).read_text()
-    assert f'"--strategy", "{name}"' in compose and f"name: {BOTS[name]['project']}\n" in compose
+    assert f'"--strategy", "{strategy}"' in compose and f"name: {BOTS[name]['project']}\n" in compose
     assert f"./{BOTS[name]['runtime']}:/freqtrade/user_data" in compose
     assert f'"127.0.0.1:{BOTS[name]["ui_port"]}:8080"' in compose
 
@@ -200,7 +245,7 @@ def test_cli_reports_every_bot_side_by_side(tmp_path):
     rc = main(["--now", "2026-10-21T03:00:00Z", "--out", str(tmp_path)])
     rep = json.loads((tmp_path / "report.json").read_text())
     assert rc == 1 and rep["verdict"] == "FAIL"
-    assert [b["strategy"].split()[0] for b in rep["bots"]] == list(BOTS)
+    assert [b["bot"] for b in rep["bots"]] == list(BOTS)
     md = (tmp_path / "report.md").read_text()
     assert md.count("## ") >= len(BOTS) and "| Bot | Started |" in md
     with pytest.raises(SystemExit):
@@ -215,7 +260,9 @@ def full_repo(tmp_path):
         shutil.copy(f, tmp_path / f.name)
     for bot in BOTS.values():
         run = json.loads((REPO_ROOT / bot["lock"]).read_text())["source_run_id"]
-        shutil.copytree(REPO_ROOT / "research" / "runs" / run, tmp_path / "research" / "runs" / run)
+        shutil.copytree(
+            REPO_ROOT / "research" / "runs" / run, tmp_path / "research" / "runs" / run, dirs_exist_ok=True
+        )
     return tmp_path
 
 
@@ -245,3 +292,7 @@ def test_safety_enforces_bot_registry(full_repo):
     compose.write_text(text)
     registry.write_text(json.dumps(dict(bots, TurtleRegimeV2=dict(bots["TurtleRegimeV2"], ui_port=8084))))
     assert any("unique" in p for p in run_checks(full_repo))
+    registry.write_text(
+        json.dumps(dict(bots, TsMomentumV3Bitget=dict(bots["TsMomentumV3Bitget"], strategy="TurtleRegimeV2")))
+    )
+    assert run_checks(full_repo), "a second bot must run the strategy its lock names"

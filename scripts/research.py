@@ -48,6 +48,15 @@ COMPOSE_FILE = "docker-compose.research.yml"
 HYPEROPT_LOSS = "SharpeHyperOptLossDaily"
 HYPEROPT_SPACES = ["buy", "sell"]
 VERDICT_EXIT = {"PASS": 0, "FAIL": 1, "NOT VERIFIED": 2}
+# Host role file next to the checkout on EC2 (/opt/crypto-quant-lab/etc/role).
+HOST_ROLE_FILE = REPO_ROOT.parent / "etc" / "role"
+# Container caps on the dedicated research box (16 GiB, nothing else running).
+# A 24-pair 1h hyperopt over the 3.5-year IS was OOM-killed at the 1.5 GiB default.
+RESEARCH_BOX_LIMITS = {"CQL_RESEARCH_MEM": "8g", "CQL_RESEARCH_CPUS": "2.0"}
+# FreqAI strategies (CLAUDE.md rule 3 exception): official FreqAI image of the same
+# release, research box only, with the FreqAI settings merged as a second --config.
+FREQAI_IMAGE_TAG = "2026.9_freqai"
+FREQAI_CONFIG = "user_data/config.research.freqai.json"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_safety  # noqa: E402
@@ -117,24 +126,49 @@ def git_info() -> Dict[str, Any]:
     }
 
 
-def freqtrade(settings: Settings, args: List[str], capture: bool = False) -> str:
+def host_role(role_file: Path = HOST_ROLE_FILE) -> str:
+    try:
+        return role_file.read_text(encoding="utf-8").strip() or "shared"
+    except OSError:
+        return "shared"
+
+
+def container_env(role: str, freqai: bool = False) -> Dict[str, str]:
+    """Environment for `docker compose run`: bigger caps only on the research box.
+
+    FreqAI runs only there, on the official FreqAI image of the same release.
+    """
+    env = dict(os.environ)
+    if role == "research":
+        for key, value in RESEARCH_BOX_LIMITS.items():
+            env.setdefault(key, value)
+    if freqai:
+        if role != "research":
+            raise RuntimeError("FreqAI strategies run only on the research box (CLAUDE.md rule 3)")
+        env["FREQTRADE_IMAGE_TAG"] = FREQAI_IMAGE_TAG
+    return env
+
+
+def freqtrade(settings: Settings, args: List[str], capture: bool = False, freqai: bool = False) -> str:
+    env = None
     if settings.runner == "docker":
         cmd = ["docker", "compose", "-f", COMPOSE_FILE, "run", "--rm", "freqtrade", *args]
+        env = container_env(host_role(), freqai)
     elif settings.runner == "local":
         cmd = [*settings.freqtrade_cmd, *args]
     else:
         raise RuntimeError(f"Unknown CQL_RUNNER={settings.runner!r} (docker|local)")
     print("+ " + " ".join(shlex.quote(c) for c in cmd), flush=True)
-    proc = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=capture, text=True)
+    proc = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=capture, text=True, env=env)
     if proc.returncode != 0:
         tail = (proc.stdout or "")[-2000:] + (proc.stderr or "")[-2000:] if capture else ""
         raise RuntimeError(f"freqtrade {args[0]} failed (exit {proc.returncode}). {tail}".strip())
     return (proc.stdout or "") + (proc.stderr or "") if capture else ""
 
 
-def freqtrade_version(settings: Settings) -> Optional[str]:
+def freqtrade_version(settings: Settings, freqai: bool = False) -> Optional[str]:
     try:
-        out = freqtrade(settings, ["--version"], capture=True)
+        out = freqtrade(settings, ["--version"], capture=True, freqai=freqai)
     except RuntimeError:
         return None
     m = re.search(r"freqtrade\s+(\d{4}\.\d+(?:\.\d+)?)", out, re.IGNORECASE)
@@ -187,6 +221,44 @@ def data_fingerprint(
     return files
 
 
+def uses_freqai(settings: Settings, strategy: str) -> bool:
+    """FreqAI strategies hand populate_indicators to self.freqai.start()."""
+    path = settings.path(settings.strategy_path) / f"{strategy}.py"
+    return path.is_file() and "self.freqai.start(" in path.read_text(encoding="utf-8")
+
+
+def freqai_config(settings: Settings, strategy: str) -> str:
+    """Per-strategy FreqAI settings (config.research.freqai.<Strategy>.json) or the H27 default."""
+    own = FREQAI_CONFIG.replace(".json", f".{strategy}.json")
+    return own if settings.path(own).is_file() else FREQAI_CONFIG
+
+
+def config_args(settings: Settings, strategy: str, market: str) -> List[str]:
+    args = ["--config", settings.config_for(market)]
+    if uses_freqai(settings, strategy):
+        args += ["--config", freqai_config(settings, strategy)]
+    return args
+
+
+def reset_freqai_models(settings: Settings, strategy: str) -> Dict[str, Any]:
+    """Every FreqAI run trains from scratch: drop saved models/predictions of the identifier.
+
+    Within one run, oos_stress reuses the oos predictions (same window, only fees differ).
+    """
+    config = freqai_config(settings, strategy)
+    cfg_path = settings.path(config)
+    identifier = load_json(cfg_path)["freqai"]["identifier"]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,63}", identifier):
+        raise ValueError(f"bad freqai identifier {identifier!r}")
+    shutil.rmtree(settings.path(settings.userdir) / "models" / identifier, ignore_errors=True)
+    return {
+        "image_tag": FREQAI_IMAGE_TAG,
+        "config": config,
+        "config_sha256": sha256_file(cfg_path),
+        "identifier": identifier,
+    }
+
+
 def params_target(settings: Settings, strategy: str) -> Path:
     return settings.path(settings.strategy_path) / f"{strategy}.json"
 
@@ -212,8 +284,7 @@ def run_backtest(
         settings,
         [
             "backtesting",
-            "--config",
-            settings.config_for(market),
+            *config_args(settings, strategy, market),
             "--userdir",
             settings.userdir,
             "--strategy-path",
@@ -231,6 +302,7 @@ def run_backtest(
             "--cache",
             "none",
         ],
+        freqai=uses_freqai(settings, strategy),
     )
     latest = load_json(outdir / ".last_result.json")["latest_backtest"]
     return outdir / latest
@@ -251,8 +323,7 @@ def run_hyperopt(
         settings,
         [
             "hyperopt",
-            "--config",
-            settings.config_for(market),
+            *config_args(settings, strategy, market),
             "--userdir",
             settings.userdir,
             "--strategy-path",
@@ -276,6 +347,7 @@ def run_hyperopt(
             "--random-state",
             str(random_state),
         ],
+        freqai=uses_freqai(settings, strategy),
     )
     pointer = settings.path(settings.userdir) / "hyperopt_results" / ".last_result.json"
     return load_json(pointer)["latest_hyperopt"]
@@ -308,6 +380,9 @@ def summarize_stats(stats: Dict[str, Any], result_zip: Path) -> Dict[str, Any]:
         if r.get("key") != "TOTAL"
     }
     metrics["sharpe_daily"] = daily_sharpe(stage_daily_returns(stats))
+    metrics["yearly_returns"] = yearly_returns(
+        stats.get("trades", []), stats["backtest_start"], stats["backtest_end"], stats["starting_balance"]
+    )
     metrics["result_file"] = result_zip.name
     metrics["result_sha256"] = sha256_file(result_zip)
     return metrics
@@ -372,6 +447,29 @@ def daily_returns(trades: List[Dict[str, Any]], start: Any, end: Any, starting_b
         out.append(p / equity)
         equity += p
         day += timedelta(days=1)
+    return out
+
+
+def yearly_returns(
+    trades: List[Dict[str, Any]], start: Any, end: Any, starting_balance: float
+) -> Dict[str, float]:
+    """Realized return per calendar year (P&L booked on close day, as daily_returns).
+
+    Report only, not a gate: shows whether a result comes from one good or bad
+    year. Every year the backtest period touches is listed, 0 % if no trade closed.
+    """
+    first, last = int(str(start)[:4]), int(str(end)[:4])
+    pnl: Dict[int, float] = {}
+    for t in trades:
+        year = int(str(t["close_date"])[:4])
+        pnl[year] = pnl.get(year, 0.0) + float(t["profit_abs"])
+        last = max(last, year)
+    equity = float(starting_balance)
+    out = {}
+    for year in range(first, last + 1):
+        p = pnl.get(year, 0.0)
+        out[str(year)] = p / equity if equity > 0 else None
+        equity += p
     return out
 
 
@@ -565,6 +663,11 @@ def render_summary(rec: Dict[str, Any]) -> str:
             f"| {_num(m.get('sharpe'))} "
             f"| {_pct(m.get('market_change'))} |"
         )
+    yearly = {stage: m["yearly_returns"] for stage, m in rec["stages"].items() if m.get("yearly_returns")}
+    if yearly:
+        lines += ["", "## Returns by calendar year (report only, not a gate)", ""]
+        for stage, years in yearly.items():
+            lines.append(f"- {stage}: " + ", ".join(f"{y} {_pct(v)}" for y, v in years.items()))
     if rec.get("validation"):
         lines += ["", "## Validation gates", "", "| Gate | Value | Rule | Result |", "|---|---|---|---|"]
         for g in rec["validation"]["gates"]:
@@ -722,7 +825,10 @@ def _prepare(settings: Settings, rec: Dict[str, Any], strategy: str, splits_cfg:
     if problems:
         raise RuntimeError("Safety check failed: " + "; ".join(problems))
     rec["strategy"] = strategy_info(settings, strategy)
-    rec["environment"]["freqtrade_version"] = freqtrade_version(settings)
+    freqai = uses_freqai(settings, strategy)
+    rec["environment"]["freqtrade_version"] = freqtrade_version(settings, freqai)
+    if freqai:
+        rec["freqai"] = reset_freqai_models(settings, strategy)
     tf = _strategy_timeframe(settings, strategy)
     rec["data"]["timeframe"] = tf
     rec["data"]["files"] = data_fingerprint(

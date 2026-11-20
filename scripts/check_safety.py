@@ -189,14 +189,17 @@ def check_one_forward_bot(root: Path, name: str, bot: Dict[str, str]) -> List[st
         return [f"forward bot {name}: lock {lock_rel} missing"]
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
     problems = []
-    if name and lock.get("strategy") != name:
-        problems.append(f"{lock_rel}: strategy {lock.get('strategy')!r} != BOTS.json key {name!r}")
+    # A second bot for the same strategy (e.g. the Bitget experiment) uses its own
+    # BOTS.json key and names the strategy explicitly.
+    strategy = bot.get("strategy", name)
+    if name and lock.get("strategy") != strategy:
+        problems.append(f"{lock_rel}: strategy {lock.get('strategy')!r} != BOTS.json strategy {strategy!r}")
     if name:
         compose = root / str(bot.get("compose"))
         text = compose.read_text(encoding="utf-8") if compose.is_file() else ""
-        if f'"--strategy", "{name}"' not in text or f"name: {bot.get('project')}\n" not in text:
+        if f'"--strategy", "{strategy}"' not in text or f"name: {bot.get('project')}\n" not in text:
             problems.append(
-                f"forward bot {name}: {bot.get('compose')} must run --strategy {name} "
+                f"forward bot {name}: {bot.get('compose')} must run --strategy {strategy} "
                 f"as compose project {bot.get('project')}"
             )
         if not str(bot.get("project", "")).startswith("cql-forward") or not str(

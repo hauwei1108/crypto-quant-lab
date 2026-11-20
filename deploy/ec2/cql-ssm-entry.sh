@@ -17,6 +17,19 @@
 # forward/BOTS.json (one compose project cql-forward* per bot, strategy frozen
 # in that bot's FORWARD_LOCK.json). forward-start / forward-stop address only
 # the bot named by STRATEGY; status and report cover every registered bot.
+#
+# Host role (/opt/crypto-quant-lab/etc/role, written once per host; absent =
+# the original single host that does everything):
+#   research  dedicated research box (deploy/cloudformation/cql-research-box.yaml):
+#             no forward bots; stops itself 60 min after the last job
+#   live      always-on live / forward-test box: no research containers, so a
+#             backtest can never take memory from a bot trading real money
+#
+# Alerts (deploy/cloudformation/cql-live-alerts.yaml): on the live box `sync`
+# installs scripts/live_heartbeat.py and its systemd timer, which report every
+# minute to CloudWatch whether each expected bot is alive. A bot is expected
+# while $BASE/etc/bots-expected/<name> exists: forward-start writes it,
+# forward-stop removes it, so a deliberate stop never alerts.
 set -euo pipefail
 
 ACTION=${1:-}
@@ -32,6 +45,7 @@ REPO=$BASE/repo
 RESULTS=$BASE/results            # CQL_RESEARCH_DIR on EC2 (outside the git checkout)
 RUN_USER=ec2-user
 BUCKET=$(cat "$BASE/etc/artifacts-bucket" 2>/dev/null || true)
+ROLE=$(cat "$BASE/etc/role" 2>/dev/null || echo shared)
 
 # Defense in depth: re-validate everything the SSM document already restricted.
 [[ $ACTION =~ ^(status|sync|download|pipeline|holdout|rescore|forward-start|forward-stop|forward-status|forward-report)$ ]] || { echo "bad action"; exit 64; }
@@ -42,12 +56,22 @@ BUCKET=$(cat "$BASE/etc/artifacts-bucket" 2>/dev/null || true)
 HYPOTHESIS_RE='^[A-Za-z0-9 .,:;()%/+_-]{1,200}$'
 [[ $HYPOTHESIS =~ $HYPOTHESIS_RE ]] || { echo "bad hypothesis"; exit 64; }
 [[ $SOURCE_RUN =~ ^(none|[0-9]{8}-[0-9]{6}_[A-Za-z][A-Za-z0-9]{2,63})$ ]] || { echo "bad sourceRun"; exit 64; }
+[[ $ROLE =~ ^(shared|research|live)$ ]] || { echo "bad host role '$ROLE'"; exit 64; }
+
+case $ROLE:$ACTION in
+  research:forward-*)
+    echo "this is the research box (role=research); forward bots run on the live box - refused"; exit 64 ;;
+  live:download|live:pipeline|live:holdout)
+    echo "this is the live box (role=live); research runs on the research box - refused"; exit 64 ;;
+esac
 
 as_user() { runuser -u "$RUN_USER" -- env CQL_RUNNER=docker CQL_RESEARCH_DIR="$RESULTS" "$@"; }
 # Research containers are capped at 1.5 GiB; with the forward bots running,
 # refuse to start one unless the host still has that much available, so a
 # research job can never push the shared host (AI Quant Lab) into the OOM killer.
 MIN_AVAILABLE_MB=1600
+EXPECTED=$BASE/etc/bots-expected
+HEARTBEAT=$BASE/bin/cql-live-heartbeat
 
 bot_names() {
   python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))))' "$REPO/forward/BOTS.json"
@@ -130,6 +154,11 @@ forward_status_all() {
     select_bot "$name"
     forward_status "$name"
   done
+  if [[ -x $HEARTBEAT ]]; then
+    echo "=== alert heartbeat (expected bots) ==="
+    runuser -u "$RUN_USER" -- python3 "$HEARTBEAT" --repo "$REPO" --expected "$EXPECTED" || true
+    systemctl list-timers cql-live-heartbeat.timer --no-pager 2>/dev/null | head -n 2 || true
+  fi
   echo "=== resources ==="
   local ids
   ids=$(docker ps -q --filter name=cql-forward)
@@ -145,6 +174,31 @@ require_memory() {
     echo "only ${avail} MB available (< ${MIN_AVAILABLE_MB} MB); not starting a research container next to the forward bots"
     exit 75
   fi
+}
+
+# Live box only: install the heartbeat reporter and its timer from the reviewed
+# checkout. The first time, every registered bot whose container is running
+# now becomes expected.
+install_heartbeat() {
+  [[ $ROLE != research ]] || return 0
+  install -o root -g root -m 0755 "$REPO/scripts/live_heartbeat.py" "$HEARTBEAT"
+  install -o root -g root -m 0644 "$REPO/deploy/ec2/cql-live-heartbeat.service" \
+    "$REPO/deploy/ec2/cql-live-heartbeat.timer" /etc/systemd/system/
+  if [[ ! -d $EXPECTED ]]; then
+    install -d -o root -g root -m 0755 "$EXPECTED"
+    local name
+    for name in $(bot_names); do
+      select_bot "$name"
+      if [[ $(docker inspect -f '{{.State.Status}}' "$FWD_PROJECT-freqtrade-1" 2>/dev/null || true) == running ]]; then
+        touch "$EXPECTED/$name"
+      fi
+    done
+  fi
+  systemctl daemon-reload
+  systemctl enable --now cql-live-heartbeat.timer
+  echo "heartbeat timer installed; expected bots: $(ls "$EXPECTED" | tr '\n' ' ')"
+  runuser -u "$RUN_USER" -- python3 "$HEARTBEAT" --repo "$REPO" --expected "$EXPECTED" --publish \
+    || echo "heartbeat publish FAILED (is stack cql-live-alerts deployed?)"
 }
 
 # Print the tail of a research.py run and upload its run directory to S3.
@@ -169,12 +223,22 @@ fi
 exec 9>"$BASE/run.lock"
 flock -n 9 || { echo "another research job is running"; exit 75; }
 
+# Research box: cancel the idle stop while this job holds the lock and re-arm it
+# (60 min) when the job ends, so the instance stops itself after the last job.
+# The box is shared with ai-quant-lab (its entry does the same): re-arm only when
+# no container at all is still running, so neither project stops the other's job.
+if [[ $ROLE == research ]]; then
+  shutdown -c 2>/dev/null || true
+  trap '[[ -n $(docker ps -q 2>/dev/null) ]] || shutdown -h +60 "cql research box idle" 2>/dev/null || true' EXIT
+fi
+
 if [[ $ACTION == status ]]; then
   as_user git -C "$REPO" log -1 --oneline
   docker ps --filter label=com.docker.compose.project=cql-research
   docker ps --filter name=cql-forward
   free -m
   df -h "$BASE"
+  echo "host role: $ROLE"
   exit 0
 fi
 
@@ -194,12 +258,15 @@ as_user python3 scripts/check_safety.py
 
 case $ACTION in
   sync)
+    install_heartbeat
     exit 0
     ;;
   forward-start)
     # Dry-run only: check_safety above has verified dry_run, no keys, no public
     # ports and every FORWARD_LOCK hash at this commit.
     select_bot "$STRATEGY"
+    # Expected from now on: if this start fails, the alarm says so.
+    [[ ! -d $EXPECTED ]] || touch "$EXPECTED/$STRATEGY"
     as_user mkdir -p "$FWD_RUNTIME/logs"
     # The forward-test clock starts with the bot's first successful start (when
     # freqtrade creates its trade database). Until then, a failed attempt resets
@@ -237,6 +304,7 @@ case $ACTION in
     ;;
   forward-stop)
     select_bot "$STRATEGY"
+    rm -f "$EXPECTED/$STRATEGY"
     as_user "${FWD_COMPOSE[@]}" stop
     as_user "${FWD_COMPOSE[@]}" ps --all
     ;;

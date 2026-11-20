@@ -1,0 +1,168 @@
+{
+  "hypothesis": "H32",
+  "stage": 1,
+  "verdict": "FAIL",
+  "proposal": "research/proposals/2026-11-04-h32-coinbase-premium.md",
+  "generated_utc": "2026-11-04T03:44:00Z",
+  "in_sample": "20200101-20230701",
+  "data": {
+    "coinbase_btc_hours": 32106,
+    "coinbase_usdt_hours": 18907,
+    "coinbase_usdt_first": "2021-05-04",
+    "binance_hours": {
+      "BTC/USDT": 32077,
+      "ETH/USDT": 32077,
+      "BNB/USDT": 32077,
+      "XRP/USDT": 32077,
+      "LTC/USDT": 32077,
+      "TRX/USDT": 32077,
+      "LINK/USDT": 32077,
+      "VET/USDT": 32077,
+      "ADA/USDT": 32077,
+      "ETC/USDT": 32077,
+      "ONT/USDT": 32077,
+      "NEO/USDT": 32077,
+      "XLM/USDT": 32077,
+      "ATOM/USDT": 32077,
+      "FET/USDT": 32077,
+      "IOST/USDT": 32077,
+      "QTUM/USDT": 32077,
+      "XTZ/USDT": 32077,
+      "KAVA/USDT": 32077,
+      "WIN/USDT": 32077,
+      "ALGO/USDT": 32077,
+      "BAT/USDT": 32077,
+      "ZEC/USDT": 32077,
+      "DASH/USDT": 32077
+    },
+    "premium_days": 1337,
+    "z_days": 1277,
+    "z_ge_2_days": 76,
+    "z_le_minus2_days": 57
+  },
+  "params": {
+    "z": 2.0,
+    "baseline_days": 90,
+    "stress_fee": 0.002,
+    "min_events": 20,
+    "bootstrap": [
+      10000,
+      42,
+      3.0
+    ],
+    "lower_quantile": 0.01
+  },
+  "cells_basket": [
+    {
+      "direction": "premium",
+      "horizon_days": 1,
+      "events": 76,
+      "mean_excess": -0.004433402839329182,
+      "win_rate_net": 0.4868421052631579,
+      "ci99_lower": -0.016614564833987645,
+      "unconditional_mean": 0.0024543123184588103
+    },
+    {
+      "direction": "discount",
+      "horizon_days": 1,
+      "events": 57,
+      "mean_excess": 0.003705473355488744,
+      "win_rate_net": 0.5087719298245614,
+      "ci99_lower": -0.009726281948606818,
+      "unconditional_mean": 0.0024543123184588103
+    },
+    {
+      "direction": "premium",
+      "horizon_days": 3,
+      "events": 51,
+      "mean_excess": -0.01616369901609973,
+      "win_rate_net": 0.5294117647058824,
+      "ci99_lower": -0.04363095733808783,
+      "unconditional_mean": 0.007018247253383544
+    },
+    {
+      "direction": "discount",
+      "horizon_days": 3,
+      "events": 38,
+      "mean_excess": 0.00421635190989457,
+      "win_rate_net": 0.5526315789473685,
+      "ci99_lower": -0.025437831253805266,
+      "unconditional_mean": 0.007018247253383544
+    },
+    {
+      "direction": "premium",
+      "horizon_days": 7,
+      "events": 37,
+      "mean_excess": -0.02788310649176832,
+      "win_rate_net": 0.43243243243243246,
+      "ci99_lower": -0.08607776943176448,
+      "unconditional_mean": 0.01688744299905795
+    },
+    {
+      "direction": "discount",
+      "horizon_days": 7,
+      "events": 29,
+      "mean_excess": -0.014068657694242856,
+      "win_rate_net": 0.5862068965517241,
+      "ci99_lower": -0.07941972108016546,
+      "unconditional_mean": 0.01688744299905795
+    }
+  ],
+  "cells_btc_only": [
+    {
+      "direction": "premium",
+      "horizon_days": 1,
+      "events": 76,
+      "mean_excess": 0.003497902251386049,
+      "win_rate_net": 0.4868421052631579,
+      "ci99_lower": -0.0065640136553121705,
+      "unconditional_mean": 0.0018420383584487512
+    },
+    {
+      "direction": "discount",
+      "horizon_days": 1,
+      "events": 57,
+      "mean_excess": 0.0007091542829512613,
+      "win_rate_net": 0.5263157894736842,
+      "ci99_lower": -0.01017103491646275,
+      "unconditional_mean": 0.0018420383584487512
+    },
+    {
+      "direction": "premium",
+      "horizon_days": 3,
+      "events": 51,
+      "mean_excess": -0.0030284859375209277,
+      "win_rate_net": 0.5686274509803921,
+      "ci99_lower": -0.02449862685519171,
+      "unconditional_mean": 0.00541414918783858
+    },
+    {
+      "direction": "discount",
+      "horizon_days": 3,
+      "events": 38,
+      "mean_excess": 0.0015890175607597013,
+      "win_rate_net": 0.5526315789473685,
+      "ci99_lower": -0.0221422875011072,
+      "unconditional_mean": 0.00541414918783858
+    },
+    {
+      "direction": "premium",
+      "horizon_days": 7,
+      "events": 37,
+      "mean_excess": -0.0019681405589359077,
+      "win_rate_net": 0.4594594594594595,
+      "ci99_lower": -0.05172401031952868,
+      "unconditional_mean": 0.01284105863141795
+    },
+    {
+      "direction": "discount",
+      "horizon_days": 7,
+      "events": 29,
+      "mean_excess": -0.004775007653242665,
+      "win_rate_net": 0.5172413793103449,
+      "ci99_lower": -0.059121622588393034,
+      "unconditional_mean": 0.01284105863141795
+    }
+  ],
+  "selected": null
+}

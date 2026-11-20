@@ -17,6 +17,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 STRATEGY_DIR = REPO_ROOT / "user_data" / "strategies"
 RESEARCH_CONFIG = REPO_ROOT / "user_data" / "config.research.json"
 FUTURES_CONFIG = REPO_ROOT / "user_data" / "config.research.futures.json"
+FREQAI_CONFIG = REPO_ROOT / "user_data" / "config.research.freqai.json"
 
 from offline_markets import offline_reload_markets  # noqa: E402
 
@@ -74,9 +75,37 @@ STRATEGIES = [
     "TsMomentumLsV1",
     "CsMomentumLsV1",
     "FundingCarryLsV1",
+    "VolumeCapitulationV1",
+    "LowVolLsV1",
+    "FundingSqueezeV1",
+    "BtcLeadLagV1",
+    "CsReversalLsV1",
+    "IdioJumpFadeV1",
+    "TimeOfDayV1",
+    "TurnOfMonthV1",
+    "BreadthThrustV1",
+    "VolTimingV1",
+    "QuickRevertV1",
+    "TsMomentumEqV1",
+    "WickReboundV1",
+    "WickReboundV2",
 ]
 # can_short = True -> USDT-M futures, 1x
-FUTURES_STRATEGIES = {"TsMomentumLsV1", "CsMomentumLsV1", "FundingCarryLsV1"}
+FUTURES_STRATEGIES = {
+    "TsMomentumLsV1",
+    "CsMomentumLsV1",
+    "FundingCarryLsV1",
+    "LowVolLsV1",
+    "FundingSqueezeV1",
+    "CsReversalLsV1",
+    "IdioJumpFadeV1",
+}
+# FreqAI (walk-forward ML) strategies: not in STRATEGIES because their signals
+# need a trained model; covered by tests/test_freqai.py instead.
+FREQAI_STRATEGIES = {
+    "FreqaiReturnV1",
+    "TsMomentumMlV1",
+}
 
 
 def config_for(name: str) -> Path:

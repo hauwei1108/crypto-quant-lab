@@ -1,0 +1,12 @@
+# Installed by the CQL-Research entry script (`sync` on the live box) into
+# /etc/systemd/system/. Reports bot liveness to CloudWatch (namespace CQL/Live)
+# for the alarms in deploy/cloudformation/cql-live-alerts.yaml. Read-only.
+[Unit]
+Description=crypto-quant-lab live bot heartbeat -> CloudWatch
+After=docker.service
+
+[Service]
+Type=oneshot
+User=ec2-user
+ExecStart=/usr/bin/python3 /opt/crypto-quant-lab/bin/cql-live-heartbeat --repo /opt/crypto-quant-lab/repo --expected /opt/crypto-quant-lab/etc/bots-expected --publish
+TimeoutStartSec=120

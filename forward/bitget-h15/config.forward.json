@@ -1,0 +1,97 @@
+{
+    "$schema": "https://schema.freqtrade.io/schema.json",
+    "bot_name": "cql-forward-bitget-h15",
+    "dry_run": true,
+    "dry_run_wallet": 1000,
+    "trading_mode": "spot",
+    "margin_mode": "",
+    "stake_currency": "USDT",
+    "stake_amount": "unlimited",
+    "tradable_balance_ratio": 0.99,
+    "max_open_trades": 24,
+    "cancel_open_orders_on_exit": false,
+    "unfilledtimeout": {
+        "entry": 10,
+        "exit": 10,
+        "exit_timeout_count": 0,
+        "unit": "minutes"
+    },
+    "entry_pricing": {
+        "price_side": "other",
+        "use_order_book": true,
+        "order_book_top": 1,
+        "price_last_balance": 0.0,
+        "check_depth_of_market": {
+            "enabled": false,
+            "bids_to_ask_delta": 1
+        }
+    },
+    "exit_pricing": {
+        "price_side": "other",
+        "use_order_book": true,
+        "order_book_top": 1
+    },
+    "exchange": {
+        "name": "bitget",
+        "key": "",
+        "secret": "",
+        "ccxt_config": {},
+        "ccxt_async_config": {},
+        "pair_whitelist": [
+            "BTC/USDT",
+            "ETH/USDT",
+            "BNB/USDT",
+            "XRP/USDT",
+            "LTC/USDT",
+            "TRX/USDT",
+            "LINK/USDT",
+            "VET/USDT",
+            "ADA/USDT",
+            "ETC/USDT",
+            "ONT/USDT",
+            "NEO/USDT",
+            "XLM/USDT",
+            "ATOM/USDT",
+            "FET/USDT",
+            "IOST/USDT",
+            "QTUM/USDT",
+            "XTZ/USDT",
+            "KAVA/USDT",
+            "WIN/USDT",
+            "ALGO/USDT",
+            "BAT/USDT",
+            "ZEC/USDT"
+        ],
+        "pair_blacklist": []
+    },
+    "pairlists": [
+        {
+            "method": "StaticPairList"
+        }
+    ],
+    "dataformat_ohlcv": "feather",
+    "telegram": {
+        "enabled": false,
+        "token": "",
+        "chat_id": ""
+    },
+    "initial_state": "running",
+    "force_entry_enable": false,
+    "internals": {
+        "process_throttle_secs": 5,
+        "heartbeat_interval": 300
+    },
+    "db_url": "sqlite:////freqtrade/user_data/tradesv3.forward.sqlite",
+    "api_server": {
+        "enabled": true,
+        "listen_ip_address": "0.0.0.0",
+        "listen_port": 8080,
+        "verbosity": "error",
+        "enable_openapi": false,
+        "jwt_secret_key": "",
+        "ws_token": "",
+        "CORS_origins": [],
+        "username": "cql-forward",
+        "password": ""
+    }
+}

@@ -300,3 +300,291 @@ NOT VERIFIED（執行失敗、缺資料）不列在這裡，只出現在 `RUNS.m
   - Mechanism checks as registered: M1 OOS funding +119 USDT (supports), M2 IS funding +368 (supports), M3 OOS short-leg funding +87 (supports), M5 454 P&L days > 208 (supports). M4 not meaningful: total OOS profit is ~0 (top 10 trades +382 vs total +17.5).
   - The carry is real and about the size predicted: +1.6 bp/day OOS, +2.9 bp/day IS (registered estimate +1 to +5). It is eaten by price: the short leg (high-funding coins) loses on price in both samples (IS −515, OOS −165 USDT ex funding) — crowded coins kept rising more than the funding they paid. The book's price P&L dominates daily variance, as the pre-registration warned.
   - This is the "FAIL with M1–M3 supporting" row: funding spread exists on these 20 perps but is too small against price noise. **Decision: reject H17, stop this line; no other window, top_k, exit rank or median rule.** Same OOS, 20th test.
+
+## 20261021-074918_VolumeCapitulationV1 — VolumeCapitulationV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H18 pre-registered, run once: 1h drop of 3 sigma on 3x median volume, buy, exit at 24h mean or 48h; OOS daily-mean CI lower above 0 at 0.2% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-074918_VolumeCapitulationV1/summary.md](runs/20261021-074918_VolumeCapitulationV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.027678719160000014 not > 0.0
+  - oos_profit_factor: 0.9832705902069648 not >= 1.1
+  - oos_max_drawdown_account: 0.33722313654828423 not <= 0.25
+  - oos_stress_fee_profit_total: -0.18187690076000002 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0006834831762685695 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: no edge in IS or OOS; knife-catching shape like H2.** IS 3,663 trades −24.3% (daily Sharpe −0.13, max DD 54%); OOS 2,096 trades −2.8%, PF 0.98, max DD 33.7%, daily Sharpe 0.04; −18.2% under 0.2%/side stress. Win rate 65%, but the average loss (−2.26 USDT) is about twice the average win (+1.19).
+  - Trades that ended below −8% (mostly the −10% stop): IS 781 trades, −3,065 USDT; OOS 303 trades, −1,304 USDT. The rebounds pay, but the shocks that keep falling cost more.
+  - Entries cluster on market-wide crash days (IS 2020-03-13: 76 entries, 2021-05-19: 64; OOS 2025-02-03: 47, 2024-08-05: 42), so the 24 pairs act as one bet on those days.
+  - Mechanism checks from the pre-registration: M1 (IS Sharpe > 0) fails; M2/M3 moot.
+  - **Decision: dead end** (pre-registered: no V2 on the same OOS). Short-term reversal after hourly shocks on these 24 spot pairs is now rejected twice (H2, H18), with and without a volume condition.
+
+## 20261021-081139_LowVolLsV1 — LowVolLsV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H19 pre-registered, run once: 20 perps, daily long 4 lowest 30d vol, short 4 highest, risk-balanced 1x; OOS daily-mean CI lower above 0 at 0.15% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-081139_LowVolLsV1/summary.md](runs/20261021-081139_LowVolLsV1/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -0.00026363645638778876 not > 0.0
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: significance only, and the profit is long-side beta, not the low-volatility anomaly.** 6 of 7 gates pass: OOS 234 trades +47.8%, PF 1.33, max DD 18.7%, +44.0% under 0.15%/side stress, daily Sharpe 0.78 (IS 0.62, ratio 1.26). Only the daily-mean CI lower bound fails (−2.6 bp/day, CI [−2.6, +17.7] bp/day).
+  - Pre-registered M4 (sides) rejects the mechanism: OOS long 67 trades +483 USDT (funding −53), short 167 trades −4.5 USDT (funding +19); IS long +1,171 (funding −519), short −548. Shorting the most volatile coins earned nothing in OOS and lost in IS; the long book of the calmest coins (TRX alone +343 OOS) is a net-long market position.
+  - M2 fails: OOS top 10 trades are 158% of total profit (IS 186%). M3 fails: 180 OOS days with realized P&L (H14 had 208).
+  - The OOS edge over IS is consistent with the already-known 2023–25 BTC/large-cap outperformance that the pre-registration flagged as contamination.
+  - **Decision: dead end** (pre-registered: PASS-without-mechanism would not count either; no V2 on the same OOS). The low-volatility short leg is the part that would make this market-neutral, and it does not work on this pool.
+
+## 20261021-124426_FundingSqueezeV1 — FundingSqueezeV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H20 pre-registered, run once: perps, long when own 3-day funding below 0, short above 0.27%, exit near 0.09%, 1x; OOS daily-mean CI lower above 0 at 0.15% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-124426_FundingSqueezeV1/summary.md](runs/20261021-124426_FundingSqueezeV1/summary.md)
+- Failed gates:
+  - oos_max_drawdown_account: 0.3963598027869934 not <= 0.25
+  - oos_bootstrap_daily_mean_ci_lower: -0.0009143769073188056 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - Pre-registered checks: M1 FAIL (IS daily Sharpe −0.93, IS −81% with 93% drawdown); M2 FAIL (top 10 OOS trades = 169% of OOS profit); M3 FAIL (IS short side −1250 USDT even after collecting +516 USDT funding; OOS short side +12 USDT, −7 under stress).
+  - Shorting pairs with very high funding loses on price: crowded longs in 2020–21 kept running far longer than the funding they paid. Same lesson as H17's short leg, now on absolute levels instead of ranks.
+  - The long side (own 3-day funding < 0) was positive in both periods (IS +437, OOS +250 USDT, 240 OOS trades), but OOS profit is concentrated in a few squeezes. Seen only after this run on the same OOS: any long-only follow-up must be pre-registered as a new hypothesis and would still need the holdout to mean anything.
+  - **Decision: dead end** for the two-sided version; no V2 on the same OOS.
+
+## 20261021-124752_BtcLeadLagV1 — BtcLeadLagV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H21 pre-registered, run once: spot 1h, buy alts lagging a BTC hour of +1.5% or more, exit on catch-up or 6h; OOS daily-mean CI lower above 0 at 0.2% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-124752_BtcLeadLagV1/summary.md](runs/20261021-124752_BtcLeadLagV1/summary.md)
+- Failed gates:
+  - oos_stress_fee_profit_total: -0.04155697300999999 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.00010420540276164334 not > 0.0
+- Analysis (why it failed, what to try or never retry):
+  - Pre-registered checks: M1 PASS (IS daily Sharpe 0.36, +11.5%); M2 FAIL (top 10 OOS trades = 150% of OOS profit; IS 81%); M3 FAIL (average gross trade 0.27% OOS, 0.29% IS, below the 0.4% needed).
+  - The catch-up effect looks real and stable (gross ~0.27–0.29% per trade in both periods, ~51–53% win rate, 3392 IS / 762 OOS trades), but it is smaller than taker costs: at 0.1%/side it nets +2% OOS, at 0.2%/side it loses 4%.
+  - Only lower costs (maker fills, fee discounts) could change this, and at stress costs it is negative; not something to tune on this OOS.
+  - **Decision: dead end** at retail taker costs. Note for the future: the edge exists but is about 0.1% per trade too thin.
+
+## 20261021-134722_CsReversalLsV1 — CsReversalLsV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H22 pre-registered, run once: perps 4h, daily long 4 worst and short 4 best 7-day returns, exit past rank 6, 1x; OOS daily-mean CI lower above 0 at 0.15% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-134722_CsReversalLsV1/summary.md](runs/20261021-134722_CsReversalLsV1/summary.md)
+- Failed gates:
+  - oos_profit_factor: 1.0210082492324226 not >= 1.1
+  - oos_stress_fee_profit_total: -0.17466580768 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0005605914155261317 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - Pre-registered checks: M1 FAIL (IS −54.4%, daily Sharpe −0.61, max DD 61%); M2 FAIL (top 10 OOS trades = 352% of OOS profit); M3 FAIL (IS short side −670 USDT; OOS short side +10.5 at base cost, −124 under stress).
+  - Long side (buy 7-day losers) was mildly positive in both periods (gross ~0.26% per trade, IS +126, OOS +81 USDT at base cost) but does not survive stress costs (OOS −51). Shorting 7-day winners lost heavily in 2020–21 when winners kept running.
+  - Third time a short leg on this 20-perp pool fails (H16 momentum, H17 funding, H22 reversal; H19's short side also lost IS). Cross-sectional long-short on these coins is not market neutral in practice: the short side carries the bull-market squeeze risk.
+  - **Decision: dead end**; no V2 on the same OOS.
+
+## 20261021-135032_IdioJumpFadeV1 — IdioJumpFadeV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H23 pre-registered, run once: perps 1h, fade a coin 1h move of 4% or more while BTC moves 0.5% or less, exit at half retrace or 12h, 1x; OOS daily-mean CI lower above 0 at 0.15% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-135032_IdioJumpFadeV1/summary.md](runs/20261021-135032_IdioJumpFadeV1/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -9.373961737166149e-06 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - Closest run so far on OOS: 5 of 7 gates pass (489 trades, +13.2%, PF 1.15, max DD 6.5%, daily Sharpe 0.95, +4.5% under 0.15%/side stress), the daily-mean CI lower bound is −0.09 bp/day (essentially 0). But IS loses: −7.8%, daily Sharpe −0.18, so the OOS/IS gate fails automatically.
+  - Pre-registered checks: M1 FAIL (IS daily Sharpe < 0); M2 FAIL (top 10 OOS trades = 79% of OOS profit); M3 PASS in OOS only (long +49, short +84 USDT; average gross 0.42% > 0.3%), but in IS both sides lost (long −56, short −22; gross 0.05%).
+  - Trade count fell from 1,557 IS to 489 OOS: 4% coin-specific hours were common in 2020–22 and rarer after. The fade worked in the calmer 2023–25 market and not in the wilder one; nothing in the rule tells the two apart in advance.
+  - OOS profit spread over many pairs (ONT +43, ZEC +32, QTUM +27 … NEO −58, TRX −28), so it is not one coin.
+  - **Decision: FAIL, no V2 on this OOS** (pre-registered). The IS loss means the effect is not established; a regime-conditioned version would be fitted to this OOS. If revisited, only as a fresh pre-registration judged on data after 2026-10-01 (forward), never on this OOS.
+
+## 20261021-174409_TimeOfDayV1 — TimeOfDayV1 v1.0.0
+
+- Verdict: FAIL (pipeline)
+- Hypothesis: H24 pre-registered, run once: spot 1h, hold all 24 pairs in one UTC window picked by IS hyperopt only; OOS daily-mean CI lower above 0 at 0.2% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-174409_TimeOfDayV1/summary.md](runs/20261021-174409_TimeOfDayV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.5779362370500001 not > 0.0
+  - oos_profit_factor: 0.8975286665096599 not >= 1.1
+  - oos_max_drawdown_account: 0.6768418654104982 not <= 0.25
+  - oos_stress_fee_profit_total: -0.8980504874 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.002842054579254927 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - Hyperopt (100 epochs, IS only) picked entry 19:00 UTC, hold 12 h (overnight in UTC, Asia morning). Even that best IS window loses: IS −68.9%, daily Sharpe −0.26 (defaults 00:00 / 6 h: −89.7%). OOS −57.8%, PF 0.90, DD 68%; −89.8% under 0.2%/side stress.
+  - Pre-registered checks: M1 FAIL (IS daily Sharpe < 0 even after hyperopt). M2 n/a (OOS is a loss). M3 PASS in a weak sense: average gross per trade 0.157% IS and 0.107% OOS, above the pool's buy-and-hold drift for 12 h (about 0.05% IS, 0.03% OOS, estimated from the Market column). So the 19:00–07:00 UTC window does carry slightly more than its share of drift, but only about 0.05–0.1% per day.
+  - That is well under the 0.2% round trip at base fees (0.4% at stress). Same lesson as H21: a real but tiny intraday effect cannot pay a daily round trip on spot.
+  - **Decision: FAIL, no V2** (pre-registered). Do not retry daily-round-trip time-of-day strategies on this pool and cost model; a gross edge under 0.2% per round trip cannot pass.
+  - Infra: first full pipeline on the research box. The first attempt (`20261021-170239_TimeOfDayV1`) was OOM-killed at the old 1.5 GiB container cap (NOT VERIFIED, no numbers); PR #80 raised the cap on the research box to 8 GiB / 2 CPU and this re-run took about 80 minutes.
+
+## 20261021-194910_TurnOfMonthV1 — TurnOfMonthV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H25 pre-registered, run once: spot 4h, hold all 24 pairs from last day of month to day 3, no tuning; OOS daily-mean CI lower above 0 at 0.2% per side
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-194910_TurnOfMonthV1/summary.md](runs/20261021-194910_TurnOfMonthV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.33161975929000004 not > 0.0
+  - oos_profit_factor: 0.620053925024113 not >= 1.1
+  - oos_max_drawdown_account: 0.4516923683599998 not <= 0.25
+  - oos_stress_fee_profit_total: -0.36295389999 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0015707591304239517 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: -0.41848186425787137 not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - IS looked strong: +164%, PF 1.88, DD 17%, daily Sharpe 1.20, average 2.6% net per trade. OOS reversed: −33.2%, PF 0.62, DD 45%, only 6 of 24 months positive (IS: 24 of 42).
+  - Pre-registered checks: M1 PASS (IS Sharpe 1.20). M2 FAIL already in IS: the top 3 months (2021-10, 2021-06, 2022-03) are 60% of IS profit (limit 50%); OOS is a loss. M3 FAIL in OOS: the held days averaged −1.07% gross per trade while the pool rose about 51% buy-and-hold over the same period.
+  - Reading: the IS result was a few big turn-of-month rallies in the 2021–22 bull and bear swings, i.e. market beta landing on those dates, not a repeatable month-end flow. 42 IS months are too few independent events to separate the two, which the proposal flagged.
+  - **Decision: FAIL, no V2** (pre-registered). Calendar effects with one event per month cannot be validated on 2 years of OOS (24 events); do not retry turn-of-month variants (other windows, other pools) on this OOS.
+
+## 20261021-234731_FreqaiReturnV1 — FreqaiReturnV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H27 FreqAI walk-forward LightGBM 24h return forecast; buy if prediction above 0.6%; daily CI lower bound above 0 after 0.2% stress fees (pre-registered, run once)
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261021-234731_FreqaiReturnV1/summary.md](runs/20261021-234731_FreqaiReturnV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.47562070341999996 not > 0.0
+  - oos_profit_factor: 0.9121512396607203 not >= 1.1
+  - oos_max_drawdown_account: 0.5917944016702531 not <= 0.25
+  - oos_stress_fee_profit_total: -0.8214430871799999 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0019069719179163475 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: no edge at all, then fee-sensitive.** Walk-forward predictions (every model trained only on the 90 days before the 30 days it trades) lose in both segments: IS (actually 2020-02-11 → 2023-07-01, shifted by the 90-day training window + startup as pre-registered) 25,273 trades −84.3%, PF 0.94, daily Sharpe −0.53, while 24-pair buy & hold made +126%; OOS 13,099 trades −47.6%, PF 0.91, max DD 59%, daily Sharpe −0.66 (buy & hold +50%). 6 of 7 gates FAIL, only the trade count passes.
+  - Win rate 53–55% but losses larger; ~18–20 trades/day, so the stress fee alone moves OOS from −48% to −82%. A model prediction above 0.6% does not translate into a realised 24h return above the 0.2% round trip: with 90 days of overlapping 24h labels per pair (~90 independent samples) the model fits noise. Exits: 60% prediction < 0, 36% time stop, 4% stop loss (OOS).
+  - No pair stands out (best OOS ALGO/XRP/FET +2–3% of the account each, worst ATOM/ETC/KAVA −5–6%).
+  - **Decision: FAIL, no V2** (pre-registered: no feature/threshold/model/window tweaks). Generic per-pair return forecasting from price/volume features is a dead end on this pool and these costs. FreqAI gets at most one more, materially different, separately pre-registered hypothesis (e.g. a model that only filters entries of an existing simple signal such as H14).
+
+## 20261022-050724_BreadthThrustV1 — BreadthThrustV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H28 breadth thrust: share of 24 pairs above 20d SMA goes from 25% or less to 75% or more within 10 days, hold all pairs up to 20 days; daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261022-050724_BreadthThrustV1/summary.md](runs/20261022-050724_BreadthThrustV1/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -0.0008815631567547957 not > 0.0
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: the profit is a handful of market rallies, i.e. long beta with a fat right tail.** Six of seven gates PASS (OOS 768 trades +52.7%, PF 1.40, max DD 22.7%, stress +43.3%, OOS/IS daily Sharpe 0.63); only the daily-mean CI lower bound fails (−8.8 bp/day). But 24-pair buy & hold made about the same (IS +260% vs +272%, OOS +52.7% vs +50.7%).
+  - Mechanism checks (pre-registered): M1 PASS (IS daily Sharpe 0.94). **M2 FAIL**: OOS has only 27 thrust events and 6 winners; the single 2024-11-06 event (US election rally, +65% per pair over 20 days) is 139% of OOS profit, i.e. without it OOS loses; IS top event 42%, top 3 events 118%. M3 nominally PASS (mean event +2.9% over 7.1 days vs ~0.4% buy-and-hold drift) but only because of that one event; the median event loses 2–4% (exit when breadth falls back below 50%, typically within 2–5 days).
+  - The pre-registered "only the CI fails" path to a Bitget dry-run needs the mechanism to hold; it does not (M2), so no proposal.
+  - **Decision: FAIL, no V2** (pre-registered). Breadth thrust = "buy the pool after a broad rally starts"; on 2 years of OOS it is ~25 independent bets dominated by one. Do not retry breadth variants (other thresholds, windows, SMA lengths) on this OOS.
+
+## 20261022-052841_VolTimingV1 — VolTimingV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H29 vol timing: hold all 24 pairs only while equal-weight market 7d vol is below its 30d median, flat otherwise, checked daily at 20:00 UTC; daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261022-052841_VolTimingV1/summary.md](runs/20261022-052841_VolTimingV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.36932427210999996 not > 0.0
+  - oos_profit_factor: 0.7878346644533644 not >= 1.1
+  - oos_max_drawdown_account: 0.5222951288500146 not <= 0.25
+  - oos_stress_fee_profit_total: -0.41562021095 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0018487760255217903 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: -1.1943979017646227 not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: in crypto low volatility does not mean better returns; it is the calm before the drops.** In the market half the time (as designed), IS 2,029 trades +27.4% with max DD 74% while buy & hold made +272%; OOS 919 trades −36.9%, PF 0.79, max DD 52%, while buy & hold made +50.7%. 6 of 7 gates FAIL.
+  - Mechanism: the pool is held when 7-day vol is below its 30-day median, so it is in the market when a crash starts and only exits a day or more after vol has jumped, i.e. after the drop (215 IS and 91 OOS trades hit the −20% stop). The strong up-legs come with high volatility (2020–21, 2023-10, 2024-11), exactly when the rule is flat. Moreira & Muir's equity result relies on vol being persistent and unrelated to future mean return; in crypto high vol is two-sided and the upside is in it.
+  - M1 PASS only nominally (IS daily Sharpe 0.38, far below buy & hold); M3 FAIL (worse return and, in IS, a deeper drawdown than buy & hold). OOS: 37 switches, 7 of 22 months positive.
+  - **Decision: FAIL, no V2** (pre-registered). Do not retry market vol-timing of a long-only pool (other windows, thresholds, vol-scaled sizing) on this OOS.
+
+## 20261022-070442_QuickRevertV1 — QuickRevertV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H31 high win rate: 24 pairs 4h, buy RSI(2) under 10 above SMA200, take profit 3%, stop loss 6%, 5 day time stop; net expectancy per trade and daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261022-070442_QuickRevertV1/summary.md](runs/20261022-070442_QuickRevertV1/summary.md)
+- Failed gates:
+  - oos_profit_total: -0.161523364 not > 0.0
+  - oos_profit_factor: 0.9000035034676066 not >= 1.1
+  - oos_max_drawdown_account: 0.3052291882992435 not <= 0.25
+  - oos_stress_fee_profit_total: -0.2738038104200001 not > 0.0
+  - oos_bootstrap_daily_mean_ci_lower: -0.0007344558089104491 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: -2.6109439851286194 not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: a high win rate, but not high enough for the payoff.** The fixed +3% / −6% payoff needs a 67.3% win rate to break even (realised: avg win +3.0%, avg loss −6.17% after fees). OOS won 64.9% of 1,774 trades (1,151 take-profits, 623 stop-losses, the 5-day time stop almost never fired), so the net expectancy is −0.22% per trade (−0.42% under stress fees): OOS −16.2%, PF 0.90, max DD 30.5%, while 24-pair buy & hold made +50.7%. IS won 68.0% for +0.07% per trade (+8.9% over 3.5 years vs buy & hold +272%), i.e. it was at break-even even in-sample. 6 of 7 gates FAIL.
+  - User-requested criteria (pre-registered): W1 win rate FAIL (64.9% < 65% and below the 67.3% break-even); W2 expectancy FAIL (both fee levels negative); W3 drawdown FAIL (30.5%); W4 worst day PASS (−4.9% of equity on 2024-10-01; up to 22 stop-losses closed the same day); W5 longest losing streak FAIL (21 trades in a row); W6 monthly FAIL (10 of 24 months positive); M1 nominal PASS (IS 68.0% vs 67.3% break-even).
+  - The "small wins, occasional big loss" profile is exactly what was produced; the problem is that a 3-point drop in win rate (68% → 65%) between IS and OOS flips the sign, and RSI(2) dips in an uptrend do not bounce +3% often enough on this pool.
+  - **Decision: FAIL, no V2** (pre-registered, outcome "high win rate but expectancy ≤ 0"). Together with H2 and H5 this closes the dip-buying family on this pool: different entries (Bollinger, RSI(14), RSI(2)) and exits (indicator, fixed TP/SL) all land at or below break-even after 0.1%/side fees. Do not retry other TP/SL ratios or RSI thresholds on this OOS.
+
+## H32 stage 1 — Coinbase Premium event study (in-sample only, no strategy run)
+
+- Verdict: FAIL (stage 1, pre-registered in `research/proposals/2026-11-04-h32-coinbase-premium.md`)
+- Hypothesis: extreme daily Coinbase BTC-USD vs Binance BTC/USDT premium (|z| ≥ 2 vs prior 90-day median/MAD) predicts the 24-pair basket's 1/3/7-day excess return after 0.2%/side stress cost.
+- Data: IS 20200101-20230701 only (Coinbase public API + data.binance.vision); OOS and holdout never downloaded.
+- Record: [studies/h32-stage1/summary.md](studies/h32-stage1/summary.md)
+- Result: no cell of 6 had a 99% one-sided lower bound > 0. Best: discount → 1 day, mean excess +0.37%, lower bound −0.97% (57 events). Premium cells were negative (7 days −2.79%), usable only short.
+- Analysis: the cross-exchange premium carries no long-side signal for this basket that survives costs in-sample; 29–76 events per cell are too few for a weak effect. **Decision: dead end, no V2.** Do not retry other z thresholds, windows, exchanges' premium on BTC, or short-side versions on this data.
+
+## 20261104-092205_TsMomentumEqV1 — TsMomentumEqV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H33 H14 plus equity-curve switch: no new entries while realized equity is below its 30-day average; daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261104-092205_TsMomentumEqV1/summary.md](runs/20261104-092205_TsMomentumEqV1/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -0.00043310566869297044 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: 0.1871108230796423 not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: the switch cut H14's winners, not its losers.** Against H14 (`20261020-074142_TsMomentumV3`, same rules, same pairs): IS +394% → +228%, OOS +81.7% → +7.4%, OOS PF 1.96 → 1.15, OOS daily Sharpe 1.61 → 0.37, trades 753/427 → 540/251. 2022 improved only slightly (−17.6%, H14 about −20%), and OOS max drawdown got worse (17.4% → 19.3%).
+  - Why: realized equity drops after a cluster of stop-outs, which is often right before a new trend starts; with H14's 9-day holds the switch reacts late and then blocks the first entries of the next up-move (2024: H14's best year, here +19%).
+  - **Decision: dead end, no V2** (pre-registered). Do not retry other equity windows, drawdown thresholds or equity-based sizing on H14/H15 on this OOS.
+
+## 20261104-092645_TsMomentumMlV1 — TsMomentumMlV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H35 H14 entries filtered by FreqAI LightGBM 9-day return forecast above 0.4%; daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261104-092645_TsMomentumMlV1/summary.md](runs/20261104-092645_TsMomentumMlV1/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -0.00019411380328934622 not > 0.0
+- Analysis (why it failed, what to try or never retry):
+  - **Root cause: the model filter cut risk and return together; the daily CI did not move.** Against H14: OOS +81.7% → +31.8%, max drawdown 17.4% → 9.4%, PF 1.96 → 1.76, daily Sharpe 1.61 → 1.18, and the daily-mean CI lower bound stayed at −1.94 bp/day (H14 −1.94). IS 2022 −10.8% (H14 about −20%), so in-sample the veto did skip part of the bad year, but OOS it mostly removed winners as well.
+  - The model behaves like a smaller position size, not like a skill at telling winning from losing H14 entries. Together with H27 (model generating trades, FAIL), price/volume features with LightGBM add nothing usable on this pool.
+  - **Decision: dead end, FreqAI direction closed** (pre-registered: H35 was the last FreqAI attempt). Lower drawdown alone is not a reason to switch the live candidates; if wanted, H14 at a smaller stake gives the same effect without a model.
+
+## 20261104-123316_WickReboundV1 — WickReboundV1 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H34 1h wick rebound: low 3% below open and lower wick at least 60% of range, buy next open, hold 12h; daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261104-123316_WickReboundV1/summary.md](runs/20261104-123316_WickReboundV1/summary.md)
+- Failed gates:
+  - oos_max_drawdown_account: 0.30025654711999994 not <= 0.25
+  - oos_bootstrap_daily_mean_ci_lower: -0.0007273383476090728 not > 0.0
+- Analysis (why it failed, what to try or never retry):
+  - **Invalid test: the registered 12-hour exit never fired.** The strategy sets `use_exit_signal = False`, and Freqtrade 2026.9 only calls `custom_exit` when `use_exit_signal` is True (`IStrategy.should_exit`). Every trade therefore stayed open until the −20% stoploss or the end of the backtest: IS trades lasted up to 28,834 hours (VET, ADA, FET bought in March 2020 and held into 2021 for +10,000% ROI exits), OOS top trades are XRP, XLM, BTC held from 2023–2024 to the end. The +637% IS and +26% OOS are buy-and-hold-after-a-wick with a −20% stop, not H34.
+  - The verdict FAIL stands for the code that ran, but **H34 itself (buy the wick, hold 12h) is NOT VERIFIED**. The unit test called `custom_exit` directly, so it passed without checking that Freqtrade would reach it.
+  - Same bug in `QuickRevertV1` (H31): its 5-day time stop never fired; 148 of 1,774 OOS trades ran past 5 days (longest 34 days, summed profit ratio −2.16). H31 still had its +3% / −6% exits and failed on win rate (64.9% vs 67.3% break-even), so its conclusion likely holds, but the run did not test the exact registered rule.
+  - Guard added: `tests/test_strategies.py::test_custom_exit_is_reachable` fails any new strategy that overrides `custom_exit` with `use_exit_signal = False`.
+  - Decision: whether to run a corrected version once is the user's call (it would be another use of the same OOS window).
+
+## 20261105-012841_WickReboundV2 — WickReboundV2 v1.0.0
+
+- Verdict: FAIL (pipeline-no-hyperopt)
+- Hypothesis: H34 (V2, exit bug fixed) 1h wick rebound: low 3% below open and lower wick at least 60% of range, buy next open, hold 12h; daily CI lower bound above 0 after 0.2% stress fees
+- Data: IS 20200101-20230701, OOS 20230701-20250701
+- Record: [runs/20261105-012841_WickReboundV2/summary.md](runs/20261105-012841_WickReboundV2/summary.md)
+- Failed gates:
+  - oos_bootstrap_daily_mean_ci_lower: -7.400819315806657e-05 not > 0.0
+  - oos_to_is_daily_sharpe_ratio: None not >= 0.3
+- Analysis (why it failed, what to try or never retry):
+  - Valid test this time: 2,875 of 3,006 IS trades and 889 of 912 OOS trades closed at exactly 12 hours (`time_12h`); the rest were stopped out or ended earlier.
+  - **Root cause: no edge in-sample; the OOS gain is one regime.** IS −36.4% (PF 0.89, every year 2020–2022 negative, mean −0.26% per trade, win rate 50%) while OOS +18.2% (+9.6% at 0.2%/side stress, PF 1.28, DD 15.9%). Five of seven gates pass, but the daily-mean CI lower bound is −0.74 bp/day and the OOS/IS Sharpe ratio is undefined because IS Sharpe is negative. An effect that loses for three and a half years and then works for two is not evidence of a rebound edge; it matches the 2023–2025 market being kinder to dip buys.
+  - Fourth failure of the "buy the plunge" family on this pool (H18, H23 long side, H31, H34). Requiring the recovery inside the candle did not change the in-sample result.
+  - **Decision: dead end, family closed.** No V3, no other thresholds or holding times.
+
+## H37 stage 1 — token unlock event study (in-sample only, no strategy run)
+
+- 事先登記：`research/proposals/2026-11-11-h37-token-unlock.md`；結果：`research/studies/h37-stage1/`（2026-11-11，沙箱，只跑一次）。
+- 規則：DefiLlama 解鎖資料集裡團隊或投資人的一次性解鎖（≥ 1% 最大供給量），做空該代幣 Binance 永續、做多等額 BTC 永續，0.15%/邊 × 4 邊，含資金費。4 格：解鎖前 30、14、7 天到解鎖日，解鎖後 7 天。
+- 判定：**FAIL**。4 格事件數 50–54，平均淨報酬 −12.4%、−4.8%、−1.4%、−2.0%，99% 下界 −63.5%、−25.9%、−12.0%、−6.0%，平均超額全部 ≤ 0。OOS 未使用。
+- 為什麼失敗：
+  - 多數時候是賺的（前 30 天中位數 +9.5%、勝率 68%），但 1 倍空單的虧損沒有上限。2021-01 山寨幣大漲時的兩筆（ALPHA −726%、AVAX −297%）就把其他全部吃掉。這是「賣出尾部風險」的形狀，不是穩定的優勢。
+  - 樣本很集中：213 筆事件有 111 筆的代號在 Binance 沒有永續，另有約 50 筆是當時合約還沒上市；剩下 16–17 個代幣，AVAX、IMX、HBAR 三個佔一半。
+  - 同一批代幣平常對 BTC 做空就是虧的（無條件平均 −1.2% 到 −7.4%），解鎖前並沒有比較好。
+- 不做的事：不加停損、不改規模門檻或窗口重試。規模 ≥ 5% 的子集 8 筆看起來是正的（前 30 天 +21%），但樣本太少、又是事後才看到，要做必須另外登記，而且只能用 OOS 之後的新資料。
+- 已知限制：時間表是現行版本（偏樂觀的方向），結果仍然是負的，所以這個偏誤不影響結論。

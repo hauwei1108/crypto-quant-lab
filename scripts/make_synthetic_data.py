@@ -61,8 +61,63 @@ def make_ohlcv(start: str, periods: int, freq: str, base: float, seed: int) -> p
     )
 
 
+def add_shocks(
+    df: pd.DataFrame, first: int = 800, every: int = 250, drop: float = 0.06, recover: float = 0.0
+) -> pd.DataFrame:
+    """Insert rare one-candle crashes on 8x volume.
+
+    Gaussian returns never reach the 3-sigma, 3x-volume hours that event
+    strategies (VolumeCapitulationV1) trade. Prices after each shock keep their
+    shape, shifted down by `drop`; with `recover` > 0, prices from two candles
+    later on win back that fraction of the drop (for strategies that exit on a
+    partial rebound, e.g. IdioJumpFadeV1).
+    """
+    df = df.copy()
+    prices = ["open", "high", "low", "close"]
+    for k in range(first, len(df), every):
+        df.loc[k:, prices] *= 1 - drop
+        df.loc[k, "open"] /= 1 - drop
+        df.loc[k, "high"] = df.loc[k, "open"]
+        df.loc[k, "volume"] *= 8
+        if recover:
+            df.loc[k + 2 :, prices] *= 1 + recover * drop / (1 - drop)
+    return df
+
+
+def add_wicks(df: pd.DataFrame, first: int = 900, every: int = 300, depth: float = 0.05) -> pd.DataFrame:
+    """Give rare candles a long lower wick (low far below the body, close unchanged).
+
+    Gaussian candles never plunge and recover inside one hour, which
+    WickReboundV1 trades. Only the low of each wick candle changes.
+    """
+    df = df.copy()
+    for k in range(first, len(df), every):
+        df.loc[k, "low"] = min(df.loc[k, "open"], df.loc[k, "close"]) * (1 - depth)
+    return df
+
+
+def add_market_wave(df: pd.DataFrame, start: int = 540, fall: int = 60, rise: int = 48) -> pd.DataFrame:
+    """Apply one shared sell-off and rebound (same candles on every pair).
+
+    Independent random walks never move together, so market-wide measures
+    (BreadthThrustV1's share of pairs above their SMA) never swing from low to
+    high. Prices fall 25% over `fall` candles, then win it back plus 5% over
+    `rise` candles; only 4h spot data uses this.
+    """
+    df = df.copy()
+    log_factor = np.zeros(len(df))
+    bottom, top = start + fall, start + fall + rise
+    log_factor[start:bottom] = np.linspace(0, np.log(0.75), fall)
+    log_factor[bottom:top] = np.linspace(np.log(0.75), np.log(1.05), rise)
+    log_factor[top:] = np.log(1.05)
+    for col in ["open", "high", "low", "close"]:
+        df[col] = df[col] * np.exp(log_factor)
+    return df
+
+
 FUNDING_RATE = 0.0001  # per 8h settlement, a typical positive (longs pay) rate
 FUNDING_SPREAD = 0.0001  # pair-to-pair and day-to-day variation so funding ranks are not all tied
+FUNDING_SWING = 0.0004
 
 
 def write_futures_extras(handler, pair: str, start: str, days: int, base: float, seed: int) -> None:
@@ -71,6 +126,9 @@ def write_futures_extras(handler, pair: str, start: str, days: int, base: float,
     dates = pd.date_range(start=start, periods=days * 3, freq="8h", tz="UTC")
     rng = np.random.default_rng(seed + 1000)
     rates = FUNDING_RATE + FUNDING_SPREAD * ((seed % 5) - 2) / 2 + rng.normal(0, FUNDING_SPREAD, len(dates))
+    # Slow crowding cycles reach both negative and several-times-base funding
+    # (FundingSqueezeV1 trades only at those extremes).
+    rates += FUNDING_SWING * np.sin(np.arange(len(dates)) / 25.0 + seed)
     funding = pd.DataFrame({"date": dates, "funding_rate": rates})
     handler.ohlcv_store(pair, "1h", funding, CandleType.FUNDING_RATE)
 
@@ -95,6 +153,14 @@ def main() -> None:
         for tf in args.timeframes:
             freq, per_day = freq_map[tf]
             df = make_ohlcv(args.start, args.days * per_day, freq, base, seed)
+            if tf == "1h" and futures:
+                # Shocks at different candles per pair, so BTC is flat during the
+                # other pairs' shocks (IdioJumpFadeV1); only 1h futures data uses this.
+                df = add_shocks(df, first=800 + 17 * seed, recover=0.6)
+            elif tf == "1h":
+                df = add_wicks(add_shocks(df))
+            elif not futures:
+                df = add_market_wave(df)
             handler.ohlcv_store(pair, tf, df, candle_type)
             print(f"wrote synthetic {pair} {tf}: {len(df)} candles")
         if futures:

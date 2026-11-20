@@ -5,7 +5,8 @@ Standard library only (Python >= 3.9) so it runs on the EC2 host next to the
 forward-test bot (docker-compose.forward.yml). Reads the bot's sqlite trade
 database and log files, compares them with the source research run named in
 forward/FORWARD_LOCK.json, and checks every gate in live/live_gates.json
-("paper_to_l1").
+("paper_to_l1"), plus the small-money experiment track ("experiment_l1") as a
+separate verdict that never changes the research verdict.
 
     python3 scripts/live_readiness.py                       # repo defaults
     python3 scripts/live_readiness.py --out /tmp/report     # also writes report.json / report.md
@@ -165,7 +166,8 @@ def evaluate(
     now: datetime,
 ) -> Dict[str, Any]:
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
-    g = json.loads(gates_path.read_text(encoding="utf-8"))["paper_to_l1"]
+    all_gates = json.loads(gates_path.read_text(encoding="utf-8"))
+    g = all_gates["paper_to_l1"]
     run_dir = repo / "research" / "runs" / lock["source_run_id"]
     run = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     config = json.loads((repo / lock["config"]).read_text(encoding="utf-8"))
@@ -288,6 +290,7 @@ def evaluate(
         )
 
     verdict = overall([x["result"] for x in out])
+    experiment = experiment_gates(all_gates.get("experiment_l1"), lock, run, out, days, n)
     return {
         "generated_at_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "strategy": f"{lock['strategy']} v{lock['version']}",
@@ -301,8 +304,61 @@ def evaluate(
         "promotion_eligible": bool(lock.get("promotion_eligible")),
         "verdict": verdict,
         "gates": out,
+        "experiment": experiment,
         "recent_trades": closed[-10:],
     }
+
+
+def experiment_gates(
+    e: Optional[Dict[str, Any]],
+    lock: Dict[str, Any],
+    run: Dict[str, Any],
+    base: List[Dict[str, Any]],
+    days: float,
+    n: int,
+) -> Optional[Dict[str, Any]]:
+    """Small-money experiment track (live_gates.json "experiment_l1").
+
+    Same evidence as paper_to_l1, except that research gates listed in
+    research_gates_waived may fail and the run length comes from the selected
+    sim_check option. The research verdict itself is reported unchanged.
+    """
+    if not e:
+        return None
+    sim = e["sim_check"]
+    opt = sim["options"][sim["selected"]]
+    waived = set(e["research_gates_waived"])
+    research = run["validation"]["gates"]
+    failing = [x["gate"] for x in research if not x["passed"] and x["gate"] not in waived]
+    out = [
+        gate(
+            "candidate",
+            "PASS" if lock["strategy"] in e["candidates"] else "FAIL",
+            lock["strategy"],
+            f"in {e['candidates']}",
+        ),
+        gate(
+            "research_gates_except_waived",
+            "FAIL" if failing else "PASS",
+            failing or f"research verdict {run['verdict']} (waived: {sorted(waived)})",
+            "every research gate passes except the waived ones",
+        ),
+        gate(
+            "min_days",
+            "PASS" if days >= opt["min_days"] else "FAIL",
+            round(days, 1),
+            f">= {opt['min_days']}",
+        ),
+        gate(
+            "min_closed_trades",
+            "PASS" if n >= opt["min_closed_trades"] else "FAIL",
+            n,
+            f">= {opt['min_closed_trades']}",
+        ),
+    ]
+    skip = {"research_verdict", "min_days", "min_closed_trades"}
+    out += [x for x in base if x["gate"] not in skip]
+    return {"sim_check": sim["selected"], "verdict": overall([x["result"] for x in out]), "gates": out}
 
 
 def overall(verdicts: List[str]) -> str:
@@ -310,9 +366,22 @@ def overall(verdicts: List[str]) -> str:
     return "FAIL" if "FAIL" in results else "NOT VERIFIED" if "NOT VERIFIED" in results else "PASS"
 
 
+def bot_label(rep: Dict[str, Any]) -> str:
+    """Registry key plus strategy when they differ (e.g. the Bitget copy of a strategy)."""
+    bot = rep.get("bot")
+    if not bot or rep["strategy"].split()[0] == bot:
+        return rep["strategy"]
+    return f"{bot} ({rep['strategy']})"
+
+
+def gate_row(x: Dict[str, Any]) -> str:
+    value = json.dumps(x["value"], ensure_ascii=False) if not isinstance(x["value"], str) else x["value"]
+    return f"| {x['gate']} | {x['result']} | {value} | {x['rule']} |"
+
+
 def render_bot(rep: Dict[str, Any]) -> List[str]:
     lines = [
-        f"## {rep['strategy']}",
+        f"## {bot_label(rep)}",
         "",
         f"- **Frozen from:** `{rep['source_run_id']}`",
         f"- **Started:** {rep['started_at_utc'] or 'not started'} · **days:** {rep['days']}",
@@ -326,8 +395,19 @@ def render_bot(rep: Dict[str, Any]) -> List[str]:
         "|---|---|---|---|",
     ]
     for x in rep["gates"]:
-        value = json.dumps(x["value"], ensure_ascii=False) if not isinstance(x["value"], str) else x["value"]
-        lines.append(f"| {x['gate']} | {x['result']} | {value} | {x['rule']} |")
+        lines.append(gate_row(x))
+    exp = rep.get("experiment")
+    if exp:
+        lines += [
+            "",
+            f"### Small-money experiment track (sim check {exp['sim_check']}): {exp['verdict']}",
+            "",
+            "Buying data, not a proven strategy: the research verdict above is unchanged.",
+            "",
+            "| Gate | Result | Value | Rule |",
+            "|---|---|---|---|",
+        ]
+        lines += [gate_row(x) for x in exp["gates"]]
     if rep["recent_trades"]:
         lines += [
             "",
@@ -351,14 +431,15 @@ def render(report: Dict[str, Any]) -> str:
         "All forward bots side by side, judged on the same pre-registered gates. Dry-run fills are",
         "simulated; this is evidence about signals and drawdown, not live execution.",
         "",
-        "| Bot | Started | Days | Closed | Open | Return | Max DD | Verdict |",
-        "|---|---|---|---|---|---|---|---|",
+        "| Bot | Started | Days | Closed | Open | Return | Max DD | Verdict | Experiment |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for rep in report["bots"]:
         lines.append(
-            f"| {rep['strategy']} | {(rep['started_at_utc'] or 'not started')[:16]} | {rep['days']} | "
+            f"| {bot_label(rep)} | {(rep['started_at_utc'] or 'not started')[:16]} | {rep['days']} | "
             f"{rep['closed_trades']} | {rep['open_trades']} | {rep['paper_return'] * 100:.2f}% | "
-            f"{rep['paper_max_drawdown'] * 100:.2f}% | {rep['verdict']} |"
+            f"{rep['paper_max_drawdown'] * 100:.2f}% | {rep['verdict']} | "
+            f"{rep['experiment']['verdict'] if rep.get('experiment') else '-'} |"
         )
     lines.append("")
     for rep in report["bots"]:
@@ -390,21 +471,21 @@ def main(argv: Optional[List[str]] = None) -> int:
     repo = Path(args.repo)
     now = utc(args.now) if args.now else datetime.now(timezone.utc)
     reps = []
-    for bot in load_bots(repo, args.bot).values():
+    for name, bot in load_bots(repo, args.bot).items():
         lock_path = repo / bot["lock"]
         runtime = repo / bot["runtime"]
         lock = json.loads(lock_path.read_text(encoding="utf-8"))
-        reps.append(
-            evaluate(
-                repo,
-                lock_path,
-                repo / args.gates,
-                runtime / lock["db_file"],
-                runtime / "logs",
-                runtime / "started_at",
-                now,
-            )
+        rep = evaluate(
+            repo,
+            lock_path,
+            repo / args.gates,
+            runtime / lock["db_file"],
+            runtime / "logs",
+            runtime / "started_at",
+            now,
         )
+        rep["bot"] = name
+        reps.append(rep)
     report = {
         "generated_at_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "verdict": overall([r["verdict"] for r in reps]),
