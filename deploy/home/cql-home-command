@@ -1,0 +1,91 @@
+#!/bin/bash
+# The Agent's only way into the home host (deploy/home/README.md). The runner's
+# user cql-runner may run this one file as root through sudo and nothing else.
+#
+#   status | forward-status | forward-report | sync     whole host
+#   forward-start <bot> | forward-stop <bot>              one bot of forward/BOTS.json
+#   forward-restore <sha256>:<https url>                  once, before the first start:
+#       unpack the forward-bot runtime copied from the AWS live box
+#   self-update                                           install the entry and this file from origin/main
+#
+# Everything but forward-restore and self-update goes to cql-ssm-entry (the same
+# entry as on EC2, role=home) with the newest origin/main commit, which the entry
+# checks out after verifying it is on origin/main. Clean environment, as under SSM.
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+BASE=/opt/crypto-quant-lab
+REPO=$BASE/repo
+RUN_USER=$(cat "$BASE/etc/run-user")
+RUN_HOME=$(getent passwd "$RUN_USER" | cut -d: -f6)
+as_user() { runuser -u "$RUN_USER" -- env -i PATH="$PATH" HOME="$RUN_HOME" LANG=C.UTF-8 "$@"; }
+test "$#" -le 2 || { echo usage_invalid >&2; exit 2; }
+action=${1:-}
+argument=${2:-}
+
+newest_main() {
+  as_user git -C "$REPO" fetch --quiet origin main
+  as_user git -C "$REPO" rev-parse origin/main
+}
+
+entry() {
+  local sha
+  sha=$(newest_main)
+  exec env -i PATH="$PATH" HOME=/root LANG=C.UTF-8 "$BASE/bin/cql-ssm-entry" "$1" "$sha" "$2"
+}
+
+case "$action" in
+  status|forward-status|forward-report|sync)
+    test -z "$argument" || { echo argument_not_allowed >&2; exit 2; }
+    entry "$action" EmaTrendV1 ;;
+  forward-start|forward-stop)
+    [[ $argument =~ ^[A-Z][A-Za-z0-9]{2,63}$ ]] || { echo bot_invalid >&2; exit 2; }
+    entry "$action" "$argument" ;;
+  self-update)
+    test -z "$argument" || { echo argument_not_allowed >&2; exit 2; }
+    sha=$(newest_main)
+    exec 9>"$BASE/run.lock"
+    flock -n 9 || { echo "another job is running"; exit 75; }
+    tmp=$(mktemp -d)
+    as_user git -C "$REPO" show "$sha:deploy/ec2/cql-ssm-entry.sh" > "$tmp/entry"
+    as_user git -C "$REPO" show "$sha:deploy/home/cql-home-command" > "$tmp/command"
+    bash -n "$tmp/entry" && bash -n "$tmp/command"
+    install -o root -g root -m 0755 "$tmp/entry" "$BASE/bin/cql-ssm-entry"
+    install -o root -g root -m 0755 "$tmp/command" /usr/local/bin/cql-home-command
+    rm -rf -- "$tmp"
+    echo "installed cql-ssm-entry and cql-home-command from $sha" ;;
+  forward-restore)
+    sum=${argument%%:*}
+    url=${argument#*:}
+    [[ $sum =~ ^[0-9a-f]{64}$ ]] || { echo sha256_invalid >&2; exit 2; }
+    [[ $url =~ ^https://cql-research-artifacts-681311246911-ap-east-2\.s3\.ap-east-2\.amazonaws\.com/transfers/forward-runtime/[A-Za-z0-9._-]+\.tar\.gz\?[A-Za-z0-9._~%=\&-]+$ ]] \
+      || { echo url_invalid >&2; exit 2; }
+    exec 9>"$BASE/run.lock"
+    flock -n 9 || { echo "another job is running"; exit 75; }
+    test -z "$(docker ps -q --filter name=cql-forward)" || { echo "a forward bot is running - refused"; exit 1; }
+    if compgen -G "$REPO/forward/runtime/*.sqlite" >/dev/null || compgen -G "$REPO/forward/*/runtime/*.sqlite" >/dev/null \
+      || compgen -G "$REPO/forward/*/runtime/*/*.sqlite" >/dev/null; then
+      echo "a forward runtime already has a trade database here - refused (restore only once)"; exit 1
+    fi
+    tmp=$(mktemp -d)
+    curl -fsS --max-time 600 -o "$tmp/runtime.tar.gz" "$url"
+    test "$(sha256sum "$tmp/runtime.tar.gz" | cut -d' ' -f1)" = "$sum" || { rm -rf -- "$tmp"; echo "sha256 mismatch"; exit 1; }
+    # Only regular files and directories under forward/runtime/ or forward/<bot>/runtime/,
+    # never api.env (this host makes its own FreqUI login).
+    python3 - "$tmp/runtime.tar.gz" "$REPO" <<'PY'
+import re, sys, tarfile
+src, dest = sys.argv[1], sys.argv[2]
+ok = re.compile(r"forward/(?:[a-z0-9-]+/)?runtime(?:/[A-Za-z0-9._ -]+)*")
+with tarfile.open(src) as tar:
+    members = tar.getmembers()
+    for m in members:
+        if not (m.isfile() or m.isdir()) or not ok.fullmatch(m.name) or ".." in m.name.split("/"):
+            sys.exit(f"refused member {m.name!r}")
+    keep = [m for m in members if m.name != "forward/runtime/api.env"]
+    tar.extractall(dest, members=keep, filter="data")
+    print(f"restored {sum(m.isfile() for m in keep)} files")
+PY
+    rm -rf -- "$tmp"
+    chown -R "$RUN_USER:" "$REPO/forward"
+    find "$REPO/forward" -path '*runtime*' -name '*.sqlite' -printf '%P %s bytes\n' ;;
+  *) echo action_not_allowed >&2; exit 2 ;;
+esac

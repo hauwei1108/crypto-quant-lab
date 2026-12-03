@@ -5,7 +5,8 @@ Enforces the non-negotiables from CLAUDE.md:
   * every freqtrade config is dry_run=true, spot or 1x isolated futures, with no
     exchange keys; a strategy that overrides leverage() may only return 1
   * no secrets committed (credential patterns, non-empty password/token fields)
-  * docker compose files publish no ports except on 127.0.0.1 and only mount
+  * docker compose files publish no ports except on 127.0.0.1, use no host
+    network (except the home host override, API on 127.0.0.1 only) and only mount
     paths inside this repo (never /opt/freqtrade, AI Quant Lab, docker.sock)
   * the paper-trading strategy matches paper/PAPER_LOCK.json
   * every forward-test bot in forward/BOTS.json matches its FORWARD_LOCK.json,
@@ -99,6 +100,20 @@ def check_strategy_leverage(rel: str, text: str) -> List[str]:
     return problems
 
 
+HOME_OVERRIDE = "deploy/home/compose.home.yml"
+
+
+def home_override_ok(rel: str, text: str) -> bool:
+    """The home host's override (WSL shares one network namespace with AI Quant Lab's
+    Docker) may use the host network, only with the API bound to 127.0.0.1."""
+    lines = [ln.strip() for ln in text.splitlines()]
+    return (
+        rel.replace("\\", "/") == HOME_OVERRIDE
+        and 'FREQTRADE__API_SERVER__LISTEN_IP_ADDRESS: "127.0.0.1"' in lines
+        and "ports: !reset []" in lines
+    )
+
+
 def check_compose(rel: str, text: str) -> List[str]:
     problems = []
     in_ports = False
@@ -120,7 +135,7 @@ def check_compose(rel: str, text: str) -> List[str]:
             problems.append(f"{rel}:{lineno}: absolute host mount '{m.group(1)}' not allowed")
         if "docker.sock" in stripped:
             problems.append(f"{rel}:{lineno}: docker.sock must never be mounted")
-        if re.search(r"network_mode\s*:\s*[\"']?host", stripped):
+        if re.search(r"network_mode\s*:\s*[\"']?host", stripped) and not home_override_ok(rel, text):
             problems.append(f"{rel}:{lineno}: network_mode host not allowed")
     return problems
 

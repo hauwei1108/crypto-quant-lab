@@ -109,6 +109,26 @@ def test_localhost_port_allowed(mini_repo):
     assert run_checks(mini_repo) == []
 
 
+HOME_OVERRIDE_TEXT = (
+    "services:\n  freqtrade:\n    network_mode: host\n    ports: !reset []\n"
+    '    environment:\n      FREQTRADE__API_SERVER__LISTEN_IP_ADDRESS: "127.0.0.1"\n'
+)
+
+
+def test_host_network_refused_outside_home_override(mini_repo):
+    (mini_repo / "docker-compose.yml").write_text(HOME_OVERRIDE_TEXT)
+    assert run_checks(mini_repo)
+
+
+def test_home_override_allows_host_network_on_localhost_only(mini_repo):
+    home = mini_repo / "deploy" / "home"
+    home.mkdir(parents=True)
+    (home / "compose.home.yml").write_text(HOME_OVERRIDE_TEXT)
+    assert run_checks(mini_repo) == []
+    (home / "compose.home.yml").write_text(HOME_OVERRIDE_TEXT.replace("127.0.0.1", "0.0.0.0"))
+    assert run_checks(mini_repo)
+
+
 def test_secret_pattern_detected(mini_repo):
     fake = "AKIA" + "ABCDEFGHIJKLMNOP"  # split so this file itself stays clean
     (mini_repo / "notes.md").write_text(f"key {fake}\n")
