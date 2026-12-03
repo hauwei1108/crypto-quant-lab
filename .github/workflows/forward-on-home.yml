@@ -1,0 +1,48 @@
+# Manual only (workflow_dispatch on main, by the Owner's account). Runs one fixed
+# action on the home host, the Owner's laptop (WSL distribution cql-crypto,
+# deploy/home/README.md), through its self-hosted runner (label cql-home). The
+# runner's job-started hook refuses every other workflow, branch, event, actor
+# and job; its user may run only /usr/local/bin/cql-home-command as root, which
+# checks the action and argument again. Self-hosted minutes are free.
+name: forward-on-home
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [status, forward-status, forward-report, forward-start, forward-stop, forward-restore, self-update, sync]
+        default: forward-status
+      argument:
+        description: "forward-start/stop: bot name from forward/BOTS.json; forward-restore: <sha256>:<presigned url>"
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: home-host
+  cancel-in-progress: false
+
+jobs:
+  home:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [cql-home]
+    timeout-minutes: 30
+    env:
+      ACTION: ${{ inputs.action }}
+      ARGUMENT: ${{ inputs.argument }}
+    steps:
+      - name: Run the action on the home host
+        run: |
+          set -euo pipefail
+          [[ "$ARGUMENT" =~ ^[A-Za-z0-9._~%:/?=\&-]{0,2000}$ ]] || { echo "argument has characters that are not allowed"; exit 1; }
+          status=0
+          sudo -n /usr/local/bin/cql-home-command "$ACTION" ${ARGUMENT:+"$ARGUMENT"} > stdout.txt 2> stderr.txt || status=$?
+          {
+            echo "## home $ACTION -> exit $status"
+            echo; echo '```'; tail -c 60000 stdout.txt; echo '```'
+            if [[ -s stderr.txt ]]; then echo; echo 'stderr:'; echo '```'; tail -c 20000 stderr.txt; echo '```'; fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -f stdout.txt stderr.txt
+          exit "$status"

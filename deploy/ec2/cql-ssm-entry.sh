@@ -24,6 +24,13 @@
 #             no forward bots; stops itself 60 min after the last job
 #   live      always-on live / forward-test box: no research containers, so a
 #             backtest can never take memory from a bot trading real money
+#   home      the Owner's Windows laptop (WSL distribution cql-crypto, deploy/home/):
+#             forward bots only, called by deploy/home/cql-home-command from the
+#             repository's self-hosted runner instead of SSM. Docker there shares
+#             the network namespace with the laptop's other WSL distribution (the
+#             AI Quant Lab Paper host), so the daemon runs without iptables or a
+#             bridge and each bot runs on the host network with its API on
+#             127.0.0.1:<ui_port> (deploy/home/compose.home.yml). No S3, no CloudWatch.
 #
 # Alerts (deploy/cloudformation/cql-live-alerts.yaml): on the live box `sync`
 # installs scripts/live_heartbeat.py and its systemd timer, which report every
@@ -43,7 +50,7 @@ SOURCE_RUN=${7:-none}
 BASE=/opt/crypto-quant-lab
 REPO=$BASE/repo
 RESULTS=$BASE/results            # CQL_RESEARCH_DIR on EC2 (outside the git checkout)
-RUN_USER=ec2-user
+RUN_USER=$(cat "$BASE/etc/run-user" 2>/dev/null || echo ec2-user)
 BUCKET=$(cat "$BASE/etc/artifacts-bucket" 2>/dev/null || true)
 ROLE=$(cat "$BASE/etc/role" 2>/dev/null || echo shared)
 
@@ -56,16 +63,20 @@ ROLE=$(cat "$BASE/etc/role" 2>/dev/null || echo shared)
 HYPOTHESIS_RE='^[A-Za-z0-9 .,:;()%/+_-]{1,200}$'
 [[ $HYPOTHESIS =~ $HYPOTHESIS_RE ]] || { echo "bad hypothesis"; exit 64; }
 [[ $SOURCE_RUN =~ ^(none|[0-9]{8}-[0-9]{6}_[A-Za-z][A-Za-z0-9]{2,63})$ ]] || { echo "bad sourceRun"; exit 64; }
-[[ $ROLE =~ ^(shared|research|live)$ ]] || { echo "bad host role '$ROLE'"; exit 64; }
+[[ $RUN_USER =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "bad run user"; exit 64; }
+[[ $ROLE =~ ^(shared|research|live|home)$ ]] || { echo "bad host role '$ROLE'"; exit 64; }
 
 case $ROLE:$ACTION in
   research:forward-*)
     echo "this is the research box (role=research); forward bots run on the live box - refused"; exit 64 ;;
   live:download|live:pipeline|live:holdout)
     echo "this is the live box (role=live); research runs on the research box - refused"; exit 64 ;;
+  home:download|home:pipeline|home:holdout|home:rescore)
+    echo "this is the home host (role=home); research runs on the research box - refused"; exit 64 ;;
 esac
 
-as_user() { runuser -u "$RUN_USER" -- env CQL_RUNNER=docker CQL_RESEARCH_DIR="$RESULTS" "$@"; }
+RUN_HOME=$(getent passwd "$RUN_USER" | cut -d: -f6)
+as_user() { runuser -u "$RUN_USER" -- env HOME="$RUN_HOME" CQL_RUNNER=docker CQL_RESEARCH_DIR="$RESULTS" "$@"; }
 # Research containers are capped at 1.5 GiB; with the forward bots running,
 # refuse to start one unless the host still has that much available, so a
 # research job can never push the shared host (AI Quant Lab) into the OOM killer.
@@ -94,6 +105,9 @@ assert isinstance(port, int) and (port == 0 or 1024 < port < 65536)
 print(" ".join(vals + [str(port)]))' "$REPO/forward/BOTS.json" "$1") || { echo "unknown forward bot $1 (see forward/BOTS.json)"; exit 64; }
   read -r FWD_PROJECT FWD_COMPOSE_FILE FWD_RUNTIME_REL FWD_UI_PORT <<< "$fields"
   FWD_COMPOSE=(docker compose -p "$FWD_PROJECT" -f "$REPO/$FWD_COMPOSE_FILE")
+  if [[ $ROLE == home ]]; then
+    FWD_COMPOSE=(env CQL_UI_PORT="$FWD_UI_PORT" docker compose -p "$FWD_PROJECT" -f "$REPO/$FWD_COMPOSE_FILE" -f "$REPO/deploy/home/compose.home.yml")
+  fi
   FWD_RUNTIME=$REPO/$FWD_RUNTIME_REL
 }
 
@@ -180,7 +194,7 @@ require_memory() {
 # checkout. The first time, every registered bot whose container is running
 # now becomes expected.
 install_heartbeat() {
-  [[ $ROLE != research ]] || return 0
+  [[ $ROLE != research && $ROLE != home ]] || return 0
   install -o root -g root -m 0755 "$REPO/scripts/live_heartbeat.py" "$HEARTBEAT"
   install -o root -g root -m 0644 "$REPO/deploy/ec2/cql-live-heartbeat.service" \
     "$REPO/deploy/ec2/cql-live-heartbeat.timer" /etc/systemd/system/
@@ -286,7 +300,8 @@ case $ACTION in
       # Refuse a port someone else (AI Quant Lab, /opt/freqtrade) already listens on,
       # before --force-recreate takes the running bot down.
       if ss -ltnH "sport = :$FWD_UI_PORT" | grep -q . \
-        && ! docker port "$FWD_PROJECT-freqtrade-1" 2>/dev/null | grep -q ":$FWD_UI_PORT\$"; then
+        && ! docker port "$FWD_PROJECT-freqtrade-1" 2>/dev/null | grep -q ":$FWD_UI_PORT\$" \
+        && ! { [[ $ROLE == home ]] && [[ $(docker inspect -f '{{.State.Status}}' "$FWD_PROJECT-freqtrade-1" 2>/dev/null) == running ]]; }; then
         echo "port 127.0.0.1:$FWD_UI_PORT is already in use by another service - refused"
         exit 1
       fi
@@ -320,6 +335,8 @@ case $ACTION in
       select_bot "$name"
       as_user "${FWD_COMPOSE[@]}" ps --all >> "$stage/$report_id/compose-ps.txt" 2>&1 || true
     done
+    # No bucket (home host): the report goes to this command's output instead.
+    [[ -n $BUCKET ]] || cat "$stage/$report_id/report.md" 2>/dev/null || true
     if [[ -n $BUCKET ]]; then
       tar -C "$stage" -czf "/tmp/$report_id.tar.gz" "$report_id"
       aws s3 cp --only-show-errors "/tmp/$report_id.tar.gz" "s3://$BUCKET/runs/$report_id.tar.gz"

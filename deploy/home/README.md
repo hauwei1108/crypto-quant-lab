@@ -1,0 +1,68 @@
+# 家用主機（Owner 的 Windows 筆電）
+
+2026-12-03 Owner 決定離開 AWS，forward / dry-run bot 從實盤機 `i-0505322df6b72ab44` 搬到自己的 Windows 筆電，
+和 AI Quant Lab 的 Paper 主機同一台筆電、不同的 WSL distribution。AWS 上的研究機照舊（研究工作不在筆電跑）。
+
+| 項目 | 值 |
+|---|---|
+| WSL distribution | `cql-crypto`（Ubuntu 24.04，不設為預設）；`aiql-paper` 是 AI Quant Lab 的，不碰 |
+| 目錄 | `/opt/crypto-quant-lab/repo`（與 EC2 相同，bot 的 `runtime/` 在 repo 內、gitignored） |
+| 使用者 | `cql`（跑 git 與 docker compose，在 docker 群組）、`cql-runner`（GitHub runner，只能 sudo `cql-home-command`） |
+| 主機角色 | `/opt/crypto-quant-lab/etc/role` = `home`：只跑 forward bot，拒絕 download / pipeline / holdout / rescore |
+| 指令通道 | `.github/workflows/forward-on-home.yml` → 自架 runner（標籤 `cql-home`）→ `sudo cql-home-command` → `cql-ssm-entry`（與 EC2 同一支） |
+| FreqUI | 只在筆電本機：Windows 瀏覽器開 `http://localhost:8082`～`8087`；Cloudflare 的外部網址不再指到這裡 |
+
+## 為什麼 bot 用 host 網路
+
+同一台筆電上所有 WSL distribution 共用一個網路 namespace。`aiql-paper` 的 Docker 有自己的 bridge 與 iptables 規則；
+這裡的 Docker 若也建 `docker0` 或改 iptables，可能弄斷台指期 Paper 的容器網路。所以 `cql-crypto` 的 Docker 設
+`"iptables": false`、`"bridge": "none"`，每個 bot 疊加 `compose.home.yml`：`network_mode: host`、API 只聽 `127.0.0.1:<ui_port>`。
+`scripts/check_safety.py` 只在這一個檔允許 host 網路，而且必須同時綁 127.0.0.1。
+
+## 限制
+
+- 筆電沒有管理員權限：排程工作 `cql-crypto keep running` 在 Owner 登入 Windows 時才叫醒 distribution。關機、睡眠、登出時 bot 停，
+  forward 資料會有空窗（freqtrade 重開後從資料庫接著跑）。
+- 沒有 CloudWatch 告警（`cql-live-alerts` 只看 AWS 實盤機）；`forward-status` 與 `forward-report` 改從 workflow 的輸出看。
+- 這台不放任何交易所金鑰；小額實盤實驗（`live/README.md`）的金鑰綁 EC2 IP，若要在筆電做實盤要另外決定。
+
+## 安裝（Owner 動作，只做一次）
+
+1. Windows PowerShell（一般權限）：下載這個資料夾的 `windows-setup.ps1`，執行 `powershell -ExecutionPolicy Bypass -File windows-setup.ps1`，
+   再 `wsl -d cql-crypto` 建自己的 Linux 帳號。
+2. cql-crypto 視窗（bootstrap，建 `cql` 與唯讀 deploy key，git 走 `ssh.github.com:443`）：
+
+   ```bash
+   sudo useradd --system --create-home --home-dir /var/lib/cql --shell /usr/sbin/nologin cql
+   sudo -u cql mkdir -m 700 -p /var/lib/cql/.ssh
+   sudo -u cql ssh-keygen -q -t ed25519 -N '' -C cql-home-host -f /var/lib/cql/.ssh/cql_deploy
+   echo '[ssh.github.com]:443 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' | sudo -u cql tee /var/lib/cql/.ssh/known_hosts >/dev/null
+   printf 'Host github.com\n  HostName ssh.github.com\n  Port 443\n  IdentityFile /var/lib/cql/.ssh/cql_deploy\n  IdentitiesOnly yes\n' | sudo -u cql tee /var/lib/cql/.ssh/config >/dev/null
+   sudo cat /var/lib/cql/.ssh/cql_deploy.pub
+   ```
+
+   印出的公鑰加成 `hauwei1108/crypto-quant-lab` 的唯讀 deploy key（公鑰不是秘密）。
+3. cql-crypto 視窗：
+
+   ```bash
+   sudo install -d -o cql -g cql /opt/crypto-quant-lab /opt/crypto-quant-lab/repo
+   sudo -u cql env HOME=/var/lib/cql git clone --quiet git@github.com:hauwei1108/crypto-quant-lab.git /opt/crypto-quant-lab/repo
+   sudo bash /opt/crypto-quant-lab/repo/deploy/home/setup-home.sh base
+   ```
+
+   第一次 `base` 會寫 `/etc/wsl.conf` 後停下：在 PowerShell 執行 `wsl --terminate cql-crypto`，重開 cql-crypto 視窗，再跑一次 `base`。
+4. `sudo bash /opt/crypto-quant-lab/repo/deploy/home/setup-home.sh runner`：貼上 Settings → Actions → Runners → New self-hosted runner
+   頁面上的 token（不放在指令列）。
+5. `sudo bash /opt/crypto-quant-lab/repo/deploy/home/setup-home.sh check`：確認 Docker、iptables 關閉、Binance / Bitget 連得到、runner active。
+
+## 切換（Agent 動作）
+
+1. AWS 實盤機：`CQL-Research` 的 `forward-stop` 停掉正在跑的 bot，把 `forward/runtime` 與 `forward/*/runtime`
+   （不含 `forward/runtime/api.env`）打包，經預簽網址放到 artifacts bucket 的 `transfers/forward-runtime/`。
+2. 筆電：`forward-on-home` 的 `forward-restore <sha256>:<預簽 GET 網址>`：核對 sha256，只接受 runtime 底下的一般檔案與資料夾，
+   已有交易資料庫就拒絕（只還原一次）。
+3. 筆電：每個 bot `forward-start <bot>`（第一次會產生新的 FreqUI 密碼；Owner 用 `setup-home.sh ui-login` 自己看）。
+   `started_at` 沿用 AWS 上的，forward 天數不歸零。
+4. `forward-status` 確認都在跑之後，刪掉 bucket 上的暫存檔。AWS 主機本身要不要停、刪，問 Owner。
+
+第一次在筆電上執行的每一項都還是 NOT VERIFIED，直到實際跑過。
