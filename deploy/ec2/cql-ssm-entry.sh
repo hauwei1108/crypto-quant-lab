@@ -106,7 +106,9 @@ print(" ".join(vals + [str(port)]))' "$REPO/forward/BOTS.json" "$1") || { echo "
   read -r FWD_PROJECT FWD_COMPOSE_FILE FWD_RUNTIME_REL FWD_UI_PORT <<< "$fields"
   FWD_COMPOSE=(docker compose -p "$FWD_PROJECT" -f "$REPO/$FWD_COMPOSE_FILE")
   if [[ $ROLE == home ]]; then
-    FWD_COMPOSE=(env CQL_UI_PORT="$FWD_UI_PORT" docker compose -p "$FWD_PROJECT" -f "$REPO/$FWD_COMPOSE_FILE" -f "$REPO/deploy/home/compose.home.yml")
+    # The image's user ftuser is uid 1000 (ec2-user's uid on EC2); here the bot runs as
+    # the run user so it can write its runtime directory.
+    FWD_COMPOSE=(env CQL_UI_PORT="$FWD_UI_PORT" CQL_UID="$(id -u "$RUN_USER")" CQL_GID="$(id -g "$RUN_USER")" docker compose -p "$FWD_PROJECT" -f "$REPO/$FWD_COMPOSE_FILE" -f "$REPO/deploy/home/compose.home.yml")
   fi
   FWD_RUNTIME=$REPO/$FWD_RUNTIME_REL
 }
@@ -159,6 +161,10 @@ forward_status() {
     grep -hE ' - (ERROR|CRITICAL) - ' "$FWD_RUNTIME"/logs/freqtrade.log* | tail -n 5 || true
     echo "--- log tail ---"
     tail -n 15 "$FWD_RUNTIME/logs/freqtrade.log"
+  fi
+  if [[ $ROLE == home ]]; then
+    echo "--- container output ---"
+    docker logs --tail 15 "$FWD_PROJECT-freqtrade-1" 2>&1 || true
   fi
 }
 
