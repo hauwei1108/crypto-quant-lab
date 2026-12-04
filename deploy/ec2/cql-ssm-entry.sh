@@ -108,6 +108,12 @@ print(" ".join(vals + [str(port)]))' "$REPO/forward/BOTS.json" "$1") || { echo "
   if [[ $ROLE == home ]]; then
     # The bot runs as uid 1000 with the run user's group (compose.home.yml).
     FWD_COMPOSE=(env CQL_UI_PORT="$FWD_UI_PORT" CQL_GID="$(id -g "$RUN_USER")" docker compose -p "$FWD_PROJECT" -f "$REPO/$FWD_COMPOSE_FILE" -f "$REPO/deploy/home/compose.home.yml")
+    # forward/runtime/api.env sits inside H14's user_data, which freqtrade chowns to
+    # uid 1000; compose (run user) reads it for every bot.
+    if [[ -e $REPO/forward/runtime/api.env ]]; then
+      chown "$RUN_USER:" "$REPO/forward/runtime/api.env"
+      chmod 600 "$REPO/forward/runtime/api.env"
+    fi
   fi
   FWD_RUNTIME=$REPO/$FWD_RUNTIME_REL
 }
@@ -284,6 +290,15 @@ case $ACTION in
     # Dry-run only: check_safety above has verified dry_run, no keys, no public
     # ports and every FORWARD_LOCK hash at this commit.
     select_bot "$STRATEGY"
+    if [[ $ROLE == home ]]; then
+      # freqtrade chowns its user_data to ftuser (uid 1000, via sudo inside the image)
+      # at every start; here uid 1000 is not the run user. Hand the runtime back to the
+      # run user and make it group-writable (setgid) for the container, which runs as
+      # uid 1000 with the run user's group (compose.home.yml), before each start.
+      chown -R "$RUN_USER:" "$FWD_RUNTIME"
+      find "$FWD_RUNTIME" ! -name api.env -exec chmod g+rwX {} +
+      find "$FWD_RUNTIME" -type d -exec chmod g+s {} +
+    fi
     # Expected from now on: if this start fails, the alarm says so.
     [[ ! -d $EXPECTED ]] || touch "$EXPECTED/$STRATEGY"
     as_user mkdir -p "$FWD_RUNTIME/logs"
@@ -310,12 +325,6 @@ case $ACTION in
         echo "port 127.0.0.1:$FWD_UI_PORT is already in use by another service - refused"
         exit 1
       fi
-    fi
-    if [[ $ROLE == home ]]; then
-      # The container (uid 1000, group of the run user) writes through the group; files
-      # it made last time are group read-only, so this runs before every start.
-      find "$FWD_RUNTIME" ! -name api.env -exec chmod g+rwX {} +
-      find "$FWD_RUNTIME" -type d -exec chmod g+s {} +
     fi
     as_user "${FWD_COMPOSE[@]}" pull --quiet
     as_user "${FWD_COMPOSE[@]}" up -d --force-recreate
