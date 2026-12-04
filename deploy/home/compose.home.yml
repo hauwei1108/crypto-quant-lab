@@ -8,14 +8,16 @@
 # "bridge": "none" (deploy/home/setup-home.sh base) and must not touch them, so
 # each bot uses the host network instead of a published port, and its API
 # listens only on 127.0.0.1:<ui_port> (CQL_UI_PORT, from forward/BOTS.json).
-# The bot runs as the host's run user (CQL_UID/CQL_GID): the image's ftuser is
-# uid 1000, which owns the runtime directory on EC2 but not here.
+# The bot stays the image's ftuser (uid 1000: it must read /home/ftuser) but with
+# the run user's group (CQL_GID): on EC2 uid 1000 is ec2-user and owns the runtime
+# directory; here cql owns it and cql-ssm-entry makes it group-writable (setgid)
+# before every start.
 # scripts/check_safety.py allows network_mode host in this one file only, and only
 # together with the 127.0.0.1 listen address.
 services:
   freqtrade:
     network_mode: host
-    user: "${CQL_UID:?CQL_UID is set by cql-ssm-entry}:${CQL_GID:?CQL_GID is set by cql-ssm-entry}"
+    user: "1000:${CQL_GID:?CQL_GID is set by cql-ssm-entry}"
     ports: !reset []
     environment:
       FREQTRADE__API_SERVER__LISTEN_IP_ADDRESS: "127.0.0.1"
