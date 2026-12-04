@@ -106,9 +106,8 @@ print(" ".join(vals + [str(port)]))' "$REPO/forward/BOTS.json" "$1") || { echo "
   read -r FWD_PROJECT FWD_COMPOSE_FILE FWD_RUNTIME_REL FWD_UI_PORT <<< "$fields"
   FWD_COMPOSE=(docker compose -p "$FWD_PROJECT" -f "$REPO/$FWD_COMPOSE_FILE")
   if [[ $ROLE == home ]]; then
-    # The image's user ftuser is uid 1000 (ec2-user's uid on EC2); here the bot runs as
-    # the run user so it can write its runtime directory.
-    FWD_COMPOSE=(env CQL_UI_PORT="$FWD_UI_PORT" CQL_UID="$(id -u "$RUN_USER")" CQL_GID="$(id -g "$RUN_USER")" docker compose -p "$FWD_PROJECT" -f "$REPO/$FWD_COMPOSE_FILE" -f "$REPO/deploy/home/compose.home.yml")
+    # The bot runs as uid 1000 with the run user's group (compose.home.yml).
+    FWD_COMPOSE=(env CQL_UI_PORT="$FWD_UI_PORT" CQL_GID="$(id -g "$RUN_USER")" docker compose -p "$FWD_PROJECT" -f "$REPO/$FWD_COMPOSE_FILE" -f "$REPO/deploy/home/compose.home.yml")
   fi
   FWD_RUNTIME=$REPO/$FWD_RUNTIME_REL
 }
@@ -311,6 +310,12 @@ case $ACTION in
         echo "port 127.0.0.1:$FWD_UI_PORT is already in use by another service - refused"
         exit 1
       fi
+    fi
+    if [[ $ROLE == home ]]; then
+      # The container (uid 1000, group of the run user) writes through the group; files
+      # it made last time are group read-only, so this runs before every start.
+      find "$FWD_RUNTIME" ! -name api.env -exec chmod g+rwX {} +
+      find "$FWD_RUNTIME" -type d -exec chmod g+s {} +
     fi
     as_user "${FWD_COMPOSE[@]}" pull --quiet
     as_user "${FWD_COMPOSE[@]}" up -d --force-recreate
