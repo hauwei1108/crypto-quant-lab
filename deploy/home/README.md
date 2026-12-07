@@ -24,6 +24,12 @@
 
 - 筆電沒有管理員權限：排程工作 `cql-crypto keep running` 在 Owner 登入 Windows 時才叫醒 distribution。關機、睡眠、登出時 bot 停，
   forward 資料會有空窗（freqtrade 重開後從資料庫接著跑）。
+- 這個排程工作是唯一撐住 `cql-crypto` 的東西：它一結束，WSL 15 秒後就把 distribution 關掉，所有 bot 跟著停。
+  2026-12-07 之前它用 `powershell -WindowStyle Hidden` 啟動，結果在這台筆電上是一個**最小化的 Windows Terminal 視窗**
+  （標題 `...powershell.exe`；預設終端機是「讓 Windows 決定」時主控台會被交給 Windows Terminal）。那個視窗一被關掉，
+  工作就以 `0xC000013A` 結束，當天因此停了 2 次。現在改用 `conhost.exe --headless`（沒有任何視窗），
+  並多一個每 5 分鐘的觸發：撐住的行程不在時自動再啟動，已經在跑時忽略。改排程工作只要重跑
+  `powershell -ExecutionPolicy Bypass -File deploy\home\windows-setup.ps1 -TaskOnly`。
 - 筆電的網路不放行 TCP 9443（Binance 現貨的即時行情 `stream.binance.com:9443`；443 可以）。2026-12-07 前兩個 Binance 現貨 bot
   每根 4h K 線、每個幣各記一行 `RequestTimeout: Connection timeout` 的 ERROR，再退回 REST 拿 K 線，`bot_errors` 關卡因此 FAIL。
   `compose.home.yml` 設 `FREQTRADE__EXCHANGE__ENABLE_WS: "false"`，這台的所有 bot 一律用 REST 拿 K 線（這個檔所有 bot 共用，
@@ -61,8 +67,8 @@ python scripts\bot_dashboard_app.py --install-shortcut   # 只做一次：在桌
 `Start-ScheduledTask -TaskName 'cql-crypto keep running'`，這是視窗唯一會改變的東西。沒有停止按鈕。
 repo 資料夾或 Python 搬位置後，重跑一次 `--install-shortcut`。
 
-2026-12-07 的觀察：排程工作當天在沒有重開機的情況下也結束過（15:01:21，`0xC000013A`），bot 跟著停；原因待查。
-筆電當機重開（14:26）之後，排程工作在登入時有啟動，63 秒後就結束，bot 沒有自己回來；
+2026-12-07 的觀察：排程工作當天在沒有重開機的情況下也結束過（15:01:21，`0xC000013A`），bot 跟著停；
+原因見上面「限制」的第二點（撐住它的行程是一個可以被關掉的視窗）。筆電當機重開（14:26）之後，排程工作在登入時有啟動，63 秒後就結束，bot 沒有自己回來；
 手動 `Start-ScheduledTask -TaskName 'cql-crypto keep running'` 才起來。重開機後 bot 會不會自己回來：NOT VERIFIED（1 次觀察是不會）。
 
 ## 安裝（Owner 動作，只做一次）
