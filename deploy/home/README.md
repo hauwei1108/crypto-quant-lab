@@ -24,6 +24,10 @@
 
 - 筆電沒有管理員權限：排程工作 `cql-crypto keep running` 在 Owner 登入 Windows 時才叫醒 distribution。關機、睡眠、登出時 bot 停，
   forward 資料會有空窗（freqtrade 重開後從資料庫接著跑）。
+- 筆電的網路不放行 TCP 9443（Binance 現貨的即時行情 `stream.binance.com:9443`；443 可以）。2026-12-07 前兩個 Binance 現貨 bot
+  每根 4h K 線、每個幣各記一行 `RequestTimeout: Connection timeout` 的 ERROR，再退回 REST 拿 K 線，`bot_errors` 關卡因此 FAIL。
+  `compose.home.yml` 設 `FREQTRADE__EXCHANGE__ENABLE_WS: "false"`，這台的所有 bot 一律用 REST 拿 K 線（這個檔所有 bot 共用，
+  所以 Bitget 與 Binance 永續的 bot 也一起關）；凍結的 `config.forward.json` 不變，EC2 不受影響。
 - 沒有 CloudWatch 告警（`cql-live-alerts` 只看 AWS 實盤機）；`forward-status` 與 `forward-report` 改從 workflow 的輸出看。
 - 這台不放任何交易所金鑰；小額實盤實驗（`live/README.md`）的金鑰綁 EC2 IP，若要在筆電做實盤要另外決定。
 
