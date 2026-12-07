@@ -36,6 +36,7 @@ scripts/
   research.py                 研究 CLI（download / pipeline / backtest / index），只用標準函式庫
   check_safety.py             安全檢查（CI 與每次研究前自動執行）
   bot_dashboard.py            forward bot 的本機終端機狀態表（唯讀；筆電上 `python scripts\bot_dashboard.py --watch`）
+  bot_dashboard_app.py        同一份狀態的桌面視窗（雙擊桌面捷徑；多一顆「啟動 bot」按鈕，見 deploy/home/README.md）
   make_synthetic_data.py      CI 用合成行情
 research/
   MEMORY.md                   研究記憶：已確認事實、假說、決策、holdout 紀錄  ← 每次研究前必讀

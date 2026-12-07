@@ -49,6 +49,9 @@ HEARTBEAT_MAX_AGE = timedelta(minutes=16)
 START_GRACE = timedelta(minutes=3)
 RECENT = timedelta(hours=24)
 
+# Windows: child processes get no console window (matters under pythonw, the desktop app). 0 elsewhere.
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 LOG_LINE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\S* - (\S+) - (\w+) - (.*)$")
 BEAT_STATE = re.compile(r"state='(\w+)'")
 MARKS = (" - ERROR - ", " - CRITICAL - ", "Verbosity set to", "SIGINT received", "Bot heartbeat")
@@ -319,7 +322,13 @@ def parse_wsl_list(raw: bytes) -> Dict[str, str]:
 
 def distro_state(distro: str) -> str:
     try:
-        raw = subprocess.run(["wsl.exe", "-l", "-v"], capture_output=True, timeout=30).stdout
+        raw = subprocess.run(
+            ["wsl.exe", "-l", "-v"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=30,
+            creationflags=NO_WINDOW,
+        ).stdout
     except (OSError, subprocess.TimeoutExpired) as exc:
         return f"unknown ({exc.__class__.__name__})"
     return parse_wsl_list(raw).get(distro, "not installed")
@@ -331,9 +340,11 @@ def task_state(task: str) -> str:
     try:
         out = subprocess.run(
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=60,
+            creationflags=NO_WINDOW,
         )
     except (OSError, subprocess.TimeoutExpired):
         return "unknown"
@@ -348,6 +359,7 @@ def collect_in_distro(distro: str, repo: str) -> Dict[str, Any]:
         input=source,
         capture_output=True,
         timeout=120,
+        creationflags=NO_WINDOW,
     )
     if out.returncode != 0:
         detail = (out.stderr or out.stdout).replace(b"\x00", b"").decode("utf-8", "replace").strip()
@@ -484,6 +496,28 @@ def memory_line(data: Dict[str, Any], color: bool) -> str:
     return paint(text + ("，最大的那個已超過上限的 85%" if high else ""), "warn" if high else None, color)
 
 
+def build_notes(data: Dict[str, Any], status: List[Tuple[str, str, str]]) -> List[Tuple[str, str]]:
+    """(colour code, text) lines under the table: why a bot is not running, read errors, last ERROR."""
+    notes = []
+    for bot, (code, _, reason) in zip(data["bots"], status):
+        if reason:
+            notes.append((code, f"{bot['name']}: {reason}"))
+        for key, label in (
+            ("config_error", "設定讀不到"),
+            ("log_error", "log 讀不到"),
+            ("db_error", "交易資料庫讀不到"),
+        ):
+            if bot.get(key):
+                notes.append(("warn", f"{bot['name']}: {label}（{bot[key]}）"))
+        error = bot.get("last_error")
+        if error and bot.get("errors_24h"):
+            text = f"{bot['name']}: 最近一筆錯誤 {local(parse_ts(error['ts']))}  {error['text']}"
+            notes.append(("warn", text))
+        if bot.get("dry_run") is not True and "config_error" not in bot:
+            notes.append(("bad", f"{bot['name']}: 設定檔的 dry_run 不是 true"))
+    return notes
+
+
 HEADERS = ["Bot", "埠", "交易所", "狀態", "本次啟動", "心跳", "持倉", "已平", "已實現", "錯誤", "24h", "天數"]
 RIGHT = {1, 6, 7, 8, 9, 10, 11}
 
@@ -553,23 +587,7 @@ def render(
     ]
     lines += ["", "合計 " + str(len(rows)) + " 個：" + "、".join(summary)]
 
-    notes = []
-    for bot, (_, code, reason) in zip(data["bots"], rows):
-        if reason:
-            notes.append((code, f"{bot['name']}: {reason}"))
-        for key, label in (
-            ("config_error", "設定讀不到"),
-            ("log_error", "log 讀不到"),
-            ("db_error", "交易資料庫讀不到"),
-        ):
-            if bot.get(key):
-                notes.append(("warn", f"{bot['name']}: {label}（{bot[key]}）"))
-        error = bot.get("last_error")
-        if error and bot.get("errors_24h"):
-            text = f"{bot['name']}: 最近一筆錯誤 {local(parse_ts(error['ts']))}  {error['text']}"
-            notes.append(("warn", text))
-        if bot.get("dry_run") is not True and "config_error" not in bot:
-            notes.append(("bad", f"{bot['name']}: 設定檔的 dry_run 不是 true"))
+    notes = build_notes(data, [(code, "", reason) for _, code, reason in rows])
     if notes:
         lines.append("")
         lines += [paint(clip("  " + text, columns), code, color) for code, text in notes]

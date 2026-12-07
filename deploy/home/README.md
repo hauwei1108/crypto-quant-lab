@@ -50,7 +50,19 @@ python scripts\bot_dashboard.py --watch    # 每 30 秒重畫，Ctrl+C 離開
 - 唯讀：不讀 `api.env`、不啟動也不停止任何東西。記憶體只能列「每個行程」，對不到個別 bot（預設帳號沒有 Docker 權限）。
 - 結束碼：0 = 沒有要看的；1 = 有 bot 異常或在 24 小時內停掉、或 `cql-crypto` 沒在跑；2 = 讀不到資料。
 
-2026-12-07 的觀察：筆電當機重開（14:26）之後，排程工作在登入時有啟動，63 秒後就結束，bot 沒有自己回來；
+不想打指令就用視窗版 `scripts/bot_dashboard_app.py`（同一份資料，tkinter，一樣只用標準函式庫）：
+
+```powershell
+python scripts\bot_dashboard_app.py --install-shortcut   # 只做一次：在桌面放捷徑「crypto-quant-lab bots」
+```
+
+之後雙擊桌面捷徑。視窗每 60 秒自己更新（有 bot 在啟動時每 15 秒），雙擊一列開該 bot 的 FreqUI。
+`cql-crypto` 沒在跑、或排程工作沒在跑時，右上角會出現「啟動 bot」：它執行
+`Start-ScheduledTask -TaskName 'cql-crypto keep running'`，這是視窗唯一會改變的東西。沒有停止按鈕。
+repo 資料夾或 Python 搬位置後，重跑一次 `--install-shortcut`。
+
+2026-12-07 的觀察：排程工作當天在沒有重開機的情況下也結束過（15:01:21，`0xC000013A`），bot 跟著停；原因待查。
+筆電當機重開（14:26）之後，排程工作在登入時有啟動，63 秒後就結束，bot 沒有自己回來；
 手動 `Start-ScheduledTask -TaskName 'cql-crypto keep running'` 才起來。重開機後 bot 會不會自己回來：NOT VERIFIED（1 次觀察是不會）。
 
 ## 安裝（Owner 動作，只做一次）
