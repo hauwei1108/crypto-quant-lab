@@ -31,6 +31,28 @@
 - 沒有 CloudWatch 告警（`cql-live-alerts` 只看 AWS 實盤機）；`forward-status` 與 `forward-report` 改從 workflow 的輸出看。
 - 這台不放任何交易所金鑰；小額實盤實驗（`live/README.md`）的金鑰綁 EC2 IP，若要在筆電做實盤要另外決定。
 
+## 看 bot 狀態（筆電本機）
+
+在 Windows 的 repo 資料夾執行，只用 Python 標準函式庫，不用登入、不用 Docker 權限：
+
+```powershell
+python scripts\bot_dashboard.py            # 印一次
+python scripts\bot_dashboard.py --watch    # 每 30 秒重畫，Ctrl+C 離開
+```
+
+- 一列一個 bot（`forward/BOTS.json`）：狀態、本次啟動時間、最後心跳、持倉、已平倉筆數、已實現損益、
+  本次啟動後與最近 24 小時的 ERROR 行數。上方兩行是主機：`cql-crypto` 有沒有在跑、撐住它的排程工作有沒有在跑、
+  freqtrade 行程數與記憶體。
+- 「運作中」= API 的 `/api/v1/ping` 有回應，而且 log 在這次啟動後有 `state='RUNNING'` 的心跳、距今不超過 16 分鐘
+  （和 `scripts/live_heartbeat.py` 同一條規則）。24 小時內停掉的 bot 標紅色，更早停的標灰色。
+- `cql-crypto` 是 Stopped 時它**不會**進去讀資料，只顯示怎麼啟動：對一個沒被撐住的 distribution 下指令會把它叫醒，
+  指令結束約 20 秒後它又停，每個 bot 就多重開一次（2026-12-07 發生過 3 次）。
+- 唯讀：不讀 `api.env`、不啟動也不停止任何東西。記憶體只能列「每個行程」，對不到個別 bot（預設帳號沒有 Docker 權限）。
+- 結束碼：0 = 沒有要看的；1 = 有 bot 異常或在 24 小時內停掉、或 `cql-crypto` 沒在跑；2 = 讀不到資料。
+
+2026-12-07 的觀察：筆電當機重開（14:26）之後，排程工作在登入時有啟動，63 秒後就結束，bot 沒有自己回來；
+手動 `Start-ScheduledTask -TaskName 'cql-crypto keep running'` 才起來。重開機後 bot 會不會自己回來：NOT VERIFIED（1 次觀察是不會）。
+
 ## 安裝（Owner 動作，只做一次）
 
 1. Windows PowerShell（一般權限）：下載這個資料夾的 `windows-setup.ps1`，執行 `powershell -ExecutionPolicy Bypass -File windows-setup.ps1`，
