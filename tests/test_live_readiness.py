@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from check_safety import run_checks
 from conftest import REPO_ROOT
-from live_readiness import evaluate, main, max_drawdown, window_band
+from live_readiness import coverage, evaluate, main, max_drawdown, strategy_timeframe, window_band
 
 LOCK = json.loads((REPO_ROOT / "forward" / "FORWARD_LOCK.json").read_text())
 START = datetime(2026, 10, 21, tzinfo=timezone.utc)
@@ -154,6 +154,72 @@ def test_operational_failures(repo):
     assert g["heartbeat"] == "FAIL"
     assert g["stale_open_orders"] == "FAIL"
     assert g["max_drawdown"] == "FAIL"  # 30% > OOS 17.4% x 1.5
+
+
+def _beats(first, last, step=timedelta(minutes=5)):
+    out = []
+    while first <= last:
+        out.append(first)
+        first += step
+    return out
+
+
+def test_coverage_counts_running_time_and_gaps():
+    """Calendar days overstate a laptop bot: only time with heartbeats counts as running."""
+    h = timedelta(hours=1)
+    now = START + 24 * h
+    # running 00:00-10:00, silent 10:00-19:00 (laptop asleep), running 19:00-24:00
+    beats = _beats(START, START + 10 * h) + _beats(START + 19 * h, now)
+    seen = coverage(beats, START, now, 4 * h)
+    assert (seen["hours_since_start"], seen["hours_running"], seen["hours_down"]) == (24.0, 15.0, 9.0)
+    assert seen["running_ratio"] == 0.625 and seen["gaps"] == 1
+    assert seen["longest_gaps"] == [{"from": "2026-10-21T10:00Z", "to": "2026-10-21T19:00Z", "hours": 9.0}]
+    # 4h closes at 04, 08, 12, 16, 20, 24: the bot was down at 12 and 16, and the 12:00 candle
+    # was never the latest one it saw (still down at 16:00); 16:00 was seen late, at 19:00
+    assert seen["candles"] == {
+        "timeframe_minutes": 240,
+        "closes": 6,
+        "running_at_close": 4,
+        "down_at_close": 2,
+        "down_until_next_close": 1,
+    }
+
+
+def test_coverage_edges():
+    h = timedelta(hours=1)
+    # no heartbeat at all: the whole period is one gap
+    seen = coverage([], START, START + 8 * h, 4 * h)
+    assert (seen["hours_running"], seen["gaps"], seen["running_ratio"]) == (0.0, 1, 0.0)
+    assert seen["candles"]["down_at_close"] == 2 and seen["candles"]["down_until_next_close"] == 1
+    # a silence up to the limit is not a gap; the bot stopped 3 h before now is
+    beats = [START, START + timedelta(minutes=16), START + timedelta(minutes=32)]
+    seen = coverage(beats, START, START + timedelta(minutes=32), None)
+    assert (seen["gaps"], seen["hours_down"], seen["candles"]) == (0, 0.0, None)
+    seen = coverage(_beats(START, START + 5 * h), START, START + 8 * h, None)
+    assert seen["longest_gaps"] == [{"from": "2026-10-21T05:00Z", "to": "2026-10-21T08:00Z", "hours": 3.0}]
+
+
+def test_strategy_timeframe(repo, tmp_path):
+    assert strategy_timeframe(repo / LOCK["strategy_file"]) == timedelta(hours=4)
+    other = tmp_path / "X.py"
+    other.write_text("class X:\n    timeframe = '15m'\n")
+    assert strategy_timeframe(other) == timedelta(minutes=15)
+    other.write_text("class X:\n    pass\n")
+    assert strategy_timeframe(other) is None and strategy_timeframe(tmp_path / "missing.py") is None
+
+
+def test_report_shows_running_share_next_to_days(repo, capsys):
+    now = START + timedelta(days=2)
+    _bot(repo, [], logs=[_heartbeat(t) for t in _beats(START, START + timedelta(days=1))])
+    rep, g = _eval(repo, now)
+    assert rep["days"] == 2.0 and rep["coverage"]["running_ratio"] == 0.5
+    assert g["heartbeat"] == "FAIL"  # the gate itself is unchanged: last heartbeat is a day old
+    main(["--repo", str(repo), "--now", now.isoformat()])
+    md = capsys.readouterr().out
+    assert "| Bot | Started | Days | Running |" in md and "| 2.0 | 50.0% |" in md
+    assert "- **Observed running:** 24.0 h of 48.0 h since the start (50.0%)" in md
+    assert "running at the close: 6 · down at the close: 6 · of those, still down at the next close: 5" in md
+    assert "| 2026-10-22T00:00Z | 2026-10-23T00:00Z | 24.0 |" in md
 
 
 def test_tampered_strategy_fails(repo):

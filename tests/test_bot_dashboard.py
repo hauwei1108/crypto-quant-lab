@@ -108,6 +108,31 @@ def test_scan_log_counts_errors_since_the_last_start_and_in_24_hours(tmp_path):
     assert got["last_error"]["text"].endswith("RequestTimeout: Connection timeout")
 
 
+def test_scan_log_adds_up_the_time_without_heartbeats_in_24_hours(tmp_path):
+    """The bots must keep running: a stop shows up as hours, a short silence does not."""
+    log = start(ago(days=2)) + beat(ago(hours=30))
+    log += "".join(beat(ago(minutes=m)) for m in range(23 * 60, 9 * 60 - 1, -5))  # 23 h to 9 h ago
+    log += "".join(beat(ago(minutes=m)) for m in range(6 * 60, 20, -5))  # 6 h ago to 25 min ago
+    log += beat(ago(minutes=10)) + beat(ago(minutes=5))  # a 15 min silence is not a stop
+    (tmp_path / "freqtrade.log").write_text(log)
+    # 24 h to 23 h ago (1 h) and 9 h to 6 h ago (3 h)
+    assert bd.scan_log(tmp_path, NOW)["down_24h_minutes"] == 240
+    (tmp_path / "freqtrade.log").write_text(start(ago(hours=2)) + beat(ago(hours=2)))
+    # a log that begins 2 h ago: only those 2 h are judged
+    assert bd.scan_log(tmp_path, NOW)["down_24h_minutes"] == 120
+
+
+def test_row_shows_hours_down_only_for_bots_that_should_be_running(tmp_path):
+    quiet = start(ago(hours=20)) + beat(ago(hours=20)) + beat(ago(hours=17)) + beat(ago(minutes=2))
+    data = collect(make_repo(tmp_path, quiet))
+    cells, code, _ = bd.bot_row(data["bots"][0], bd.statuses(data, NOW)[0], NOW)
+    assert code == "ok" and cells[len(bd.HEADERS) - 1] == ("20.0h", "warn")
+    long_gone = dict(data["bots"][0], down_24h_minutes=1440)
+    assert bd.bot_row(long_gone, ("stopped", "停止", ""), NOW)[0][-1] == ("-", None)
+    steady = dict(data["bots"][0], down_24h_minutes=0)
+    assert bd.bot_row(steady, ("ok", "運作中", ""), NOW)[0][-1] == ("0", None)
+
+
 def test_scan_log_reads_the_rotated_file_when_the_current_one_is_short(tmp_path):
     (tmp_path / "freqtrade.log.1").write_text(start(ago(hours=10)) + error(ago(hours=9)))
     (tmp_path / "freqtrade.log").write_text(beat(ago(minutes=2)))

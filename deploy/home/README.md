@@ -47,7 +47,8 @@ python scripts\bot_dashboard.py --watch    # 每 30 秒重畫，Ctrl+C 離開
 ```
 
 - 一列一個 bot（`forward/BOTS.json`）：狀態、本次啟動時間、最後心跳、持倉、已平倉筆數、已實現損益、
-  本次啟動後與最近 24 小時的 ERROR 行數。上方兩行是主機：`cql-crypto` 有沒有在跑、撐住它的排程工作有沒有在跑、
+  本次啟動後與最近 24 小時的 ERROR 行數、最近 24 小時沒有心跳的時數（`停機24h`；一直在跑就是 0，
+  16 分鐘以內的中斷不算）。上方兩行是主機：`cql-crypto` 有沒有在跑、撐住它的排程工作有沒有在跑、
   freqtrade 行程數與記憶體。
 - 「運作中」= API 的 `/api/v1/ping` 有回應，而且 log 在這次啟動後有 `state='RUNNING'` 的心跳、距今不超過 16 分鐘
   （和 `scripts/live_heartbeat.py` 同一條規則）。24 小時內停掉的 bot 標紅色，更早停的標灰色。

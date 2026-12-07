@@ -206,7 +206,7 @@ class App:
 
         hint = (
             "雙擊一列開啟該 bot 的 FreqUI。錯誤 = 本次啟動後的 ERROR 行數；24h = 最近 24 小時；"
-            "已實現 = 已平倉損益 / 起始資金。F5 = 立即更新。"
+            "已實現 = 已平倉損益 / 起始資金；停機24h = 最近 24 小時沒有心跳的時數。F5 = 立即更新。"
         )
         tk.Label(root, text=hint, font=(FONT, 9), fg=DIM, bg=BG, anchor="w").pack(
             fill="x", padx=18, pady=(4, 10)

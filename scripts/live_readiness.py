@@ -38,6 +38,10 @@ from research import VERDICT_EXIT, daily_returns, read_trades_csv  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 LOG_LINE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\S* - (\S+) - (\w+) - (.*)$")
+# Bots log a heartbeat every 300 s (internals.heartbeat_interval). A longer silence than this
+# counts as the bot not running; same limit as live_heartbeat.py and bot_dashboard.py.
+HEARTBEAT_GAP = timedelta(minutes=16)
+TIMEFRAME = re.compile(r"^\s*timeframe\s*=\s*[\"'](\d+)([mhd])[\"']", re.MULTILINE)
 
 
 def utc(ts: Any) -> datetime:
@@ -97,7 +101,7 @@ def load_bot_trades(db: Path) -> Dict[str, Any]:
 def scan_logs(log_dir: Path, since: datetime) -> Dict[str, Any]:
     files = sorted(log_dir.glob("freqtrade.log*")) if log_dir.is_dir() else []
     errors: List[str] = []
-    last_heartbeat: Optional[datetime] = None
+    heartbeats: List[datetime] = []
     for f in files:
         with open(f, encoding="utf-8", errors="replace") as fh:
             for line in fh:
@@ -110,9 +114,87 @@ def scan_logs(log_dir: Path, since: datetime) -> Dict[str, Any]:
                 if m.group(3) in ("ERROR", "CRITICAL"):
                     errors.append(f"{m.group(1)} {m.group(3)} {m.group(2)}: {m.group(4)[:200]}")
                 elif "heartbeat" in m.group(4).lower():
-                    last_heartbeat = ts if last_heartbeat is None else max(last_heartbeat, ts)
+                    heartbeats.append(ts)
     errors.sort()
-    return {"files": len(files), "errors": errors, "last_heartbeat": last_heartbeat}
+    heartbeats.sort()
+    return {
+        "files": len(files),
+        "errors": errors,
+        "heartbeats": heartbeats,
+        "last_heartbeat": heartbeats[-1] if heartbeats else None,
+    }
+
+
+def strategy_timeframe(path: Path) -> Optional[timedelta]:
+    """Candle length a strategy declares (timeframe = "4h"), or None when it cannot be read."""
+    m = TIMEFRAME.search(path.read_text(encoding="utf-8")) if path.is_file() else None
+    if not m:
+        return None
+    return timedelta(minutes=int(m.group(1)) * {"m": 1, "h": 60, "d": 1440}[m.group(2)])
+
+
+def coverage(
+    heartbeats: List[datetime], started: datetime, now: datetime, timeframe: Optional[timedelta]
+) -> Dict[str, Any]:
+    """How much of the forward period the bot was observed running (information, not a gate).
+
+    "days" in the report are calendar days since started_at; on a laptop the bot is down
+    whenever the machine sleeps or is off. Heartbeats closer together than HEARTBEAT_GAP are
+    joined into running spans, everything else is a gap. For each candle close since the start:
+    was the bot running at that moment (if not, it saw that candle late, at another price), and
+    was it still down when the next candle closed (it never saw that candle as the latest one).
+    """
+    spans: List[List[datetime]] = []
+    for ts in heartbeats:
+        if spans and ts - spans[-1][1] <= HEARTBEAT_GAP:
+            spans[-1][1] = ts
+        else:
+            spans.append([ts, ts])
+    edges = [started] + [t for span in spans for t in span] + [now]
+    gaps = [(edges[i], edges[i + 1]) for i in range(0, len(edges), 2)]
+    gaps = [(a, b) for a, b in gaps if b - a > HEARTBEAT_GAP]
+    total = (now - started).total_seconds() / 3600
+    down = sum((b - a).total_seconds() for a, b in gaps) / 3600
+    out: Dict[str, Any] = {
+        "hours_since_start": round(total, 1),
+        "hours_running": round(total - down, 1),
+        "running_ratio": round((total - down) / total, 4) if total > 0 else None,
+        "gaps": len(gaps),
+        "hours_down": round(down, 1),
+        "longest_gaps": [
+            {
+                "from": a.strftime("%Y-%m-%dT%H:%MZ"),
+                "to": b.strftime("%Y-%m-%dT%H:%MZ"),
+                "hours": round((b - a).total_seconds() / 3600, 1),
+            }
+            for a, b in sorted(gaps, key=lambda g: g[0] - g[1])[:10]
+        ],
+        "candles": None,
+    }
+    if timeframe:
+        epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+        close = epoch + timeframe * ((started - epoch) // timeframe + 1)
+        closes = down_at_close = missed = 0
+        # a gap that ends with a heartbeat is over at that moment; one that runs up to now is not
+        still_down = bool(gaps) and gaps[-1][1] == now and (not heartbeats or heartbeats[-1] < now)
+        last = len(gaps) - 1 if still_down else len(gaps)
+        i = 0
+        while close <= now:
+            closes += 1
+            while i < last and gaps[i][1] <= close:
+                i += 1
+            if i < len(gaps) and gaps[i][0] < close:
+                down_at_close += 1
+                missed += gaps[i][1] >= close + timeframe
+            close += timeframe
+        out["candles"] = {
+            "timeframe_minutes": int(timeframe.total_seconds() // 60),
+            "closes": closes,
+            "running_at_close": closes - down_at_close,
+            "down_at_close": down_at_close,
+            "down_until_next_close": missed,
+        }
+    return out
 
 
 # --------------------------------------------------------------------------- metrics
@@ -290,6 +372,9 @@ def evaluate(
         )
 
     verdict = overall([x["result"] for x in out])
+    seen = None
+    if started and logs and logs["files"]:
+        seen = coverage(logs["heartbeats"], started, now, strategy_timeframe(repo / lock["strategy_file"]))
     experiment = experiment_gates(all_gates.get("experiment_l1"), lock, run, out, days, n)
     return {
         "generated_at_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -297,6 +382,7 @@ def evaluate(
         "source_run_id": lock["source_run_id"],
         "started_at_utc": started.strftime("%Y-%m-%dT%H:%M:%SZ") if started else None,
         "days": round(days, 1),
+        "coverage": seen,
         "closed_trades": n,
         "open_trades": bot["open_trades"] if bot else None,
         "paper_return": round(paper_return, 4),
@@ -379,12 +465,35 @@ def gate_row(x: Dict[str, Any]) -> str:
     return f"| {x['gate']} | {x['result']} | {value} | {x['rule']} |"
 
 
+def running_share(seen: Optional[Dict[str, Any]]) -> str:
+    return "-" if not seen or seen["running_ratio"] is None else f"{seen['running_ratio'] * 100:.1f}%"
+
+
+def render_coverage(seen: Optional[Dict[str, Any]]) -> List[str]:
+    if not seen:
+        return ["- **Observed running:** NOT VERIFIED (no log files)"]
+    lines = [
+        f"- **Observed running:** {seen['hours_running']} h of {seen['hours_since_start']} h since the start"
+        f" ({running_share(seen)}) · silences over {int(HEARTBEAT_GAP.total_seconds() // 60)} min:"
+        f" {seen['gaps']}, {seen['hours_down']} h in total"
+    ]
+    c = seen["candles"]
+    if c:
+        lines.append(
+            f"- **Candle closes ({c['timeframe_minutes']} min):** {c['closes']} · running at the close:"
+            f" {c['running_at_close']} · down at the close: {c['down_at_close']}"
+            f" · of those, still down at the next close: {c['down_until_next_close']}"
+        )
+    return lines
+
+
 def render_bot(rep: Dict[str, Any]) -> List[str]:
     lines = [
         f"## {bot_label(rep)}",
         "",
         f"- **Frozen from:** `{rep['source_run_id']}`",
         f"- **Started:** {rep['started_at_utc'] or 'not started'} · **days:** {rep['days']}",
+        *(render_coverage(rep.get("coverage")) if rep["started_at_utc"] else []),
         f"- **Closed trades:** {rep['closed_trades']} · **open:** {rep['open_trades']}",
         f"- **Dry-run return:** {rep['paper_return'] * 100:.2f}%"
         f" · **max DD:** {rep['paper_max_drawdown'] * 100:.2f}%",
@@ -408,6 +517,16 @@ def render_bot(rep: Dict[str, Any]) -> List[str]:
             "|---|---|---|---|",
         ]
         lines += [gate_row(x) for x in exp["gates"]]
+    seen = rep.get("coverage")
+    if seen and seen["longest_gaps"]:
+        lines += [
+            "",
+            "### Longest silences (no heartbeat)",
+            "",
+            "| From (UTC) | To (UTC) | Hours |",
+            "|---|---|---|",
+        ]
+        lines += [f"| {x['from']} | {x['to']} | {x['hours']} |" for x in seen["longest_gaps"]]
     if rep["recent_trades"]:
         lines += [
             "",
@@ -430,14 +549,16 @@ def render(report: Dict[str, Any]) -> str:
         "",
         "All forward bots side by side, judged on the same pre-registered gates. Dry-run fills are",
         "simulated; this is evidence about signals and drawdown, not live execution.",
+        "Days are calendar days since the start; Running is the share of that time with heartbeats.",
         "",
-        "| Bot | Started | Days | Closed | Open | Return | Max DD | Verdict | Experiment |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| Bot | Started | Days | Running | Closed | Open | Return | Max DD | Verdict | Experiment |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for rep in report["bots"]:
         lines.append(
             f"| {bot_label(rep)} | {(rep['started_at_utc'] or 'not started')[:16]} | {rep['days']} | "
-            f"{rep['closed_trades']} | {rep['open_trades']} | {rep['paper_return'] * 100:.2f}% | "
+            f"{running_share(rep.get('coverage'))} | {rep['closed_trades']} | {rep['open_trades']} | "
+            f"{rep['paper_return'] * 100:.2f}% | "
             f"{rep['paper_max_drawdown'] * 100:.2f}% | {rep['verdict']} | "
             f"{rep['experiment']['verdict'] if rep.get('experiment') else '-'} |"
         )

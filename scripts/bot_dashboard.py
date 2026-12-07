@@ -117,9 +117,9 @@ def scan_log(log_dir: Path, now: datetime) -> Dict[str, Any]:
         first, last, events = scan_file(current)
         has_start = any(kind == "start" for _, kind, _ in events)
         if rotated.is_file() and (first is None or first > now - RECENT or not has_start):
-            _, old_last, old_events = scan_file(rotated)
+            old_first, old_last, old_events = scan_file(rotated)
             events = old_events + events
-            last = last or old_last
+            first, last = old_first or first, last or old_last
     except OSError as exc:
         return {"log_error": str(exc)}
 
@@ -129,6 +129,10 @@ def scan_log(log_dir: Path, now: datetime) -> Dict[str, Any]:
 
     start, stop, beat, error = newest("start"), newest("stop"), newest("beat"), newest("error")
     errors = [ts for ts, kind, _ in events if kind == "error"]
+    # time without heartbeats in the last 24 hours (or since the log begins, if that is later)
+    edge = max(now - RECENT, first) if first else now - RECENT
+    marks = [edge] + [ts for ts, kind, _ in events if kind == "beat" and edge < ts <= now] + [now]
+    quiet = sum(((b - a).total_seconds() for a, b in zip(marks, marks[1:]) if b - a > HEARTBEAT_MAX_AGE), 0.0)
     return {
         "last_start": iso(start[0]) if start else None,
         "last_stop": iso(stop[0]) if stop else None,
@@ -137,6 +141,7 @@ def scan_log(log_dir: Path, now: datetime) -> Dict[str, Any]:
         "heartbeat_state": beat[1] if beat else None,
         "errors_since_start": sum(1 for ts in errors if ts >= start[0]) if start else None,
         "errors_24h": sum(1 for ts in errors if ts >= now - RECENT),
+        "down_24h_minutes": round(quiet / 60),
         "last_error": {"ts": iso(error[0]), "text": error[1]} if error else None,
     }
 
@@ -457,6 +462,7 @@ def bot_row(
     mode = bot.get("trading_mode")
     profit, wallet = bot.get("profit_abs"), bot.get("wallet")
     since_start, day = bot.get("errors_since_start"), bot.get("errors_24h")
+    down = None if code == "stopped" else bot.get("down_24h_minutes")
     started = parse_ts(bot.get("forward_started"))
     cells: List[Tuple[str, Optional[str]]] = [
         (str(bot["name"]), None),
@@ -477,6 +483,7 @@ def bot_row(
         ),
         ("-" if day is None else str(day), "warn" if day else None),
         (f"{(now - started).total_seconds() / 86400:.1f}" if started else "-", None),
+        ("-" if down is None else f"{down / 60:.1f}h" if down else "0", "warn" if down else None),
     ]
     return cells, code, reason
 
@@ -518,8 +525,10 @@ def build_notes(data: Dict[str, Any], status: List[Tuple[str, str, str]]) -> Lis
     return notes
 
 
+# "24h" = ERROR lines in the last 24 hours; "停機24h" = hours without a heartbeat in that time
 HEADERS = ["Bot", "埠", "交易所", "狀態", "本次啟動", "心跳", "持倉", "已平", "已實現", "錯誤", "24h", "天數"]
-RIGHT = {1, 6, 7, 8, 9, 10, 11}
+HEADERS += ["停機24h"]
+RIGHT = {1, 6, 7, 8, 9, 10, 11, 12}
 
 
 def render(
@@ -595,7 +604,7 @@ def render(
     lines += [
         "",
         "欄位：錯誤 = 本次啟動後的 ERROR/CRITICAL 行數；24h = 最近 24 小時；已實現 = 已平倉損益 / 起始資金；"
-        "天數 = forward 起算至今。",
+        "天數 = forward 起算至今；停機24h = 最近 24 小時沒有心跳的時數（16 分鐘以內的中斷不算）。",
         "FreqUI：http://localhost:<埠>（只在本機）。全部都是 dry-run。",
     ]
     return "\n".join(lines)
