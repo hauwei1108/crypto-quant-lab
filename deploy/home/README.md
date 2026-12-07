@@ -15,8 +15,9 @@
 ## 為什麼 bot 用 host 網路
 
 同一台筆電上所有 WSL distribution 共用一個網路 namespace。`aiql-paper` 的 Docker 有自己的 bridge 與 iptables 規則；
-這裡的 Docker 若也建 `docker0` 或改 iptables，可能弄斷台指期 Paper 的容器網路。所以 `cql-crypto` 的 Docker 設
-`"iptables": false`、`"bridge": "none"`，每個 bot 疊加 `compose.home.yml`：`network_mode: host`、API 只聽 `127.0.0.1:<ui_port>`。
+這裡的 Docker 若也建、刪 `docker0` 或改 iptables，會弄斷台指期 Paper 的容器網路。所以 `cql-crypto` 的 Docker 設
+`"iptables": false`，預設 bridge 用自己的 `cql0`（`deploy/home/docker/`；`docker.service` 啟動前建好、位址 192.0.2.1/30）。
+不能用 `"bridge": "none"`：dockerd 每次啟動都會刪掉 `docker0`，刪到的是 `aiql-paper` 的（2026-12-07 出過事）。每個 bot 疊加 `compose.home.yml`：`network_mode: host`、API 只聽 `127.0.0.1:<ui_port>`。
 `scripts/check_safety.py` 只在這一個檔允許 host 網路，而且必須同時綁 127.0.0.1。
 
 ## 限制

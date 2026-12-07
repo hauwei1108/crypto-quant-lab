@@ -4,8 +4,8 @@
 #
 # The laptop's WSL distributions share one network namespace, and the other one
 # (AI Quant Lab's Paper host) runs its own Docker with a bridge and iptables
-# rules. This host's Docker therefore runs with "iptables": false and
-# "bridge": "none" (deploy/home/setup-home.sh base) and must not touch them, so
+# rules. This host's Docker therefore runs with "iptables": false and its own
+# bridge cql0 (deploy/home/docker/) and must not touch them, so
 # each bot uses the host network instead of a published port, and its API
 # listens only on 127.0.0.1:<ui_port> (CQL_UI_PORT, from forward/BOTS.json).
 # The bot stays the image's ftuser (uid 1000: it must read /home/ftuser) but with

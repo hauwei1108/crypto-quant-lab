@@ -6,7 +6,9 @@
 #   forward-start <bot> | forward-stop <bot>              one bot of forward/BOTS.json
 #   forward-restore <sha256>:<https url>                  once, before the first start:
 #       unpack the forward-bot runtime copied from the AWS live box
-#   self-update                                           install the entry and this file from origin/main
+#   self-update                                           install the entry, this file and the Docker
+#       configuration (deploy/home/docker/) from origin/main; restarts Docker only when
+#       that configuration changed (the bots come back: restart unless-stopped)
 #
 # Everything but forward-restore and self-update goes to cql-ssm-entry (the same
 # entry as on EC2, role=home) with the newest origin/main commit, which the entry
@@ -25,6 +27,31 @@ argument=${2:-}
 newest_main() {
   as_user git -C "$REPO" fetch --quiet origin main
   as_user git -C "$REPO" rev-parse origin/main
+}
+
+# Docker must never touch docker0: it belongs to aiql-paper's Docker in the shared
+# network namespace (deploy/home/docker/cql0.conf).
+install_docker_config() {
+  local sha=$1 tmp=$2 changed=no
+  as_user git -C "$REPO" show "$sha:deploy/home/docker/daemon.json" > "$tmp/daemon.json"
+  as_user git -C "$REPO" show "$sha:deploy/home/docker/cql0.conf" > "$tmp/cql0.conf"
+  python3 -c 'import json, sys; c = json.load(open(sys.argv[1])); assert c["bridge"] == "cql0" and c["iptables"] is False' "$tmp/daemon.json"
+  install -d -m 0755 /etc/systemd/system/docker.service.d
+  cmp -s "$tmp/daemon.json" /etc/docker/daemon.json || { install -o root -g root -m 0644 "$tmp/daemon.json" /etc/docker/daemon.json; changed=yes; }
+  cmp -s "$tmp/cql0.conf" /etc/systemd/system/docker.service.d/cql0.conf \
+    || { install -o root -g root -m 0644 "$tmp/cql0.conf" /etc/systemd/system/docker.service.d/cql0.conf; changed=yes; }
+  if test "$changed" = yes; then
+    systemctl daemon-reload
+    systemctl restart docker
+    echo "docker restarted with bridge cql0"
+    sleep 20
+  else
+    echo "docker configuration unchanged"
+  fi
+  echo "docker_bridge: $(jq -r .bridge /etc/docker/daemon.json)"
+  echo "cql0: $(ip -4 -br addr show dev cql0 2>/dev/null || echo missing)"
+  echo "docker0 (aiql-paper): $(ip -br link show dev docker0 2>/dev/null || echo absent)"
+  echo "bots: $(docker ps --filter name=cql-forward --format '{{.Names}} {{.Status}}' | tr '\n' ';')"
 }
 
 entry() {
@@ -51,8 +78,9 @@ case "$action" in
     bash -n "$tmp/entry" && bash -n "$tmp/command"
     install -o root -g root -m 0755 "$tmp/entry" "$BASE/bin/cql-ssm-entry"
     install -o root -g root -m 0755 "$tmp/command" /usr/local/bin/cql-home-command
-    rm -rf -- "$tmp"
-    echo "installed cql-ssm-entry and cql-home-command from $sha" ;;
+    echo "installed cql-ssm-entry and cql-home-command from $sha"
+    install_docker_config "$sha" "$tmp"
+    rm -rf -- "$tmp" ;;
   forward-restore)
     sum=${argument%%:*}
     url=${argument#*:}
