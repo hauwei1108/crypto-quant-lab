@@ -5,14 +5,15 @@
 # commands in deploy/home/README.md, which also make the user cql and its read-only
 # deploy key):
 #
-#   setup-home.sh base      WSL isolation, Docker without iptables/bridge, runner user, entry scripts
+#   setup-home.sh base      WSL isolation, Docker without iptables and with its own bridge cql0, runner user, entry scripts
 #   setup-home.sh runner    GitHub Actions runner as cql-runner (label cql-home); asks for the token
 #   setup-home.sh ui-login  print the FreqUI user and password (Owner only, never paste it anywhere)
 #   setup-home.sh check     what is in place
 #
 # The laptop's other WSL distribution, aiql-paper (AI Quant Lab Paper), shares the
-# same network namespace: this Docker never creates a bridge or iptables rules, so
-# it cannot disturb that host's containers. No exchange key exists anywhere here.
+# same network namespace: this Docker never makes iptables rules and never touches
+# docker0 (it uses its own bridge cql0), so it cannot disturb that host's containers.
+# No exchange key exists anywhere here.
 set -euo pipefail
 umask 022
 test "$(id -u)" = 0 || { echo "run as root (sudo)" >&2; exit 2; }
@@ -36,9 +37,12 @@ step_base() {
   test "$(ps -p 1 -o comm=)" = systemd || { echo "systemd is not running" >&2; exit 1; }
   ! test -d /mnt/c/Windows || { echo "/mnt/c is still mounted" >&2; exit 1; }
   timedatectl set-timezone Asia/Taipei
-  # Docker must not touch the network namespace it shares with aiql-paper.
-  install -d -m 0755 /etc/docker
-  printf '{\n  "iptables": false,\n  "ip6tables": false,\n  "bridge": "none",\n  "log-driver": "json-file",\n  "log-opts": {"max-size": "10m", "max-file": "3"}\n}\n' > /etc/docker/daemon.json
+  # Docker must not touch the network namespace it shares with aiql-paper: no iptables,
+  # and its own bridge cql0 instead of docker0 (deploy/home/docker/cql0.conf).
+  install -d -m 0755 /etc/docker /etc/systemd/system/docker.service.d
+  install -m 0644 "$REPO/deploy/home/docker/daemon.json" /etc/docker/daemon.json
+  install -m 0644 "$REPO/deploy/home/docker/cql0.conf" /etc/systemd/system/docker.service.d/cql0.conf
+  systemctl daemon-reload
   apt-get update -q
   DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io docker-compose-v2 git python3 jq curl unattended-upgrades
   install -d /etc/needrestart/conf.d
@@ -125,7 +129,8 @@ step_check() {
   echo "wsl_isolated: $(test -d /mnt/c/Windows && echo no || echo yes)"
   echo "timezone: $(timedatectl show -p Timezone --value)"
   echo "docker: $(docker version --format '{{.Server.Version}}' 2>/dev/null || echo missing)"
-  echo "docker_iptables_off: $(jq -r '.iptables == false and .bridge == "none"' /etc/docker/daemon.json 2>/dev/null || echo missing)"
+  echo "docker_iptables_off_own_bridge: $(jq -r '.iptables == false and .bridge == "cql0"' /etc/docker/daemon.json 2>/dev/null || echo missing)"
+  echo "cql0: $(ip -4 -br addr show dev cql0 2>/dev/null || echo missing)"
   echo "memory_available_mib: $(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)"
   echo "disk_free: $(df -h / | awk 'NR==2 {print $4}')"
   echo "role: $(cat $BASE/etc/role 2>/dev/null || echo missing)"
