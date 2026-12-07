@@ -1,6 +1,6 @@
 # Research Memory
 
-Last updated: 2026-11-05
+Last updated: 2026-12-07
 
 > 規則見 `.claude/skills/research-memory/SKILL.md`。事實必須引用 run_id；沒有 run_id 的都是假說。
 
@@ -262,6 +262,9 @@ Last updated: 2026-11-05
 - 2026-11-11：H37 第一段結果：**FAIL（IS 否定）**，4 格沒有一格過。IS 內 213 筆事件只有 50–54 筆對得到 Binance 永續（16–17 個代幣，AVAX、IMX、HBAR 就佔一半）。對沖空單平均淨報酬 −1.4% 到 −12.4%，99% 下界 −6% 到 −64%，也沒贏過同代幣的無條件平均。中位數其實是正的（前 30 天 +9.5%、勝率 68%），但 1 倍空單虧損沒有上限：2021-01 的 ALPHA（−726%）和 AVAX（−297%）兩筆就吃掉全部。依登記停止，不加停損、不換門檻重試，**OOS 未使用，仍是 37 次**。規模 ≥ 5% 的子集看起來是正的，但只有 8 筆，而且是看過結果才注意到，不算證據。流程偏離：因 CI 基礎設施問題，登記 PR 還沒 merge 就跑，登記內容以 commit 57b7db5 為準。同日使用者表示不要再靠 CI、PR 不用給他過、有紀錄就好：之後 PR 由 Claude 在 session 內驗證並把紀錄寫在 PR 後自行 merge；動真錢、放寬 gate、改 CLAUDE.md 絕對規則三類仍需使用者明確同意。
 
 - 2026-11-05：使用者上傳第二份 Threads 方向檔（`crypto_event_lowfreq_directions_2026-11-05.md`，不進 repo）。A「Upbit 上架跟進」記為 H36，依檔案要求先做 Coverage：事件數不足 30 就不跑績效。結果 OOS 只有約 28 個合格事件、Upbit 下架市場查不到，**停止，NOT VERIFIED，OOS 未使用，仍是 37 次**。若要重啟，前提是找到含已下架幣的 Upbit 上架紀錄（例如公告歷史），且 OOS 事件 ≥ 30；不改 splits。B「BTC 20 日線」不當新假說（趨勢家族、和 H14 高度相關），**待辦**：H14／H15 報告加 BTC 20 日線與 200 日線兩條基準（隔日開盤進出、0.1%/邊）。allencheng7575 的 Threads 系列降級為線索、不當支持證據（插針 #17 已在 H34 失敗、Coinbase 溢價 #18 只測約兩年）；新上架買進持有已有負面證據（同系列 #11 中位數約 −20%、引用 Messari 2025 年 Binance 上市幣平均 −71%，二手、NOT VERIFIED），不測。
+
+- 2026-12-07：**使用者決定之後不開 PR**（聊天原話：「之後都不用開甚麼PR這麼麻煩 只要有commit 留下紀錄可以追蹤就好」，被告知與規則 6 衝突後回「該改的都改」）。CLAUDE.md 規則 6 改為直接 commit 到 `main`、commit 訊息寫明驗證狀態；動真錢、放寬 gate、改絕對規則三類仍須使用者明確同意（沿用 2026-11-11）。代價（已告知一次）：CI 的 `paper-guard`、`live-guard` 只在 PR 時執行，直接 commit 不經過它們。`deploy/README.md` 寫的 `main` 分支保護（要求透過 PR）若還開著，直接 push 會被拒：NOT VERIFIED，要 Owner 在 GitHub 設定確認。`research-on-ec2` workflow 自己開的 run 紀錄 PR 不變。`live/README.md`、`paper/README.md`、`deploy/README.md`、`.github/` 裡關於 PR 的文字沒改。
+- 2026-12-07：家用主機（不是研究結果）。兩個 Binance 現貨 forward bot（H14、H15）每根 4h K 線與每次啟動、每個幣各記一行 `RequestTimeout: Connection timeout`（H14 目前的 log 檔共 152 行）。原因：筆電的網路不放行 TCP 9443，Binance 現貨即時行情在 `stream.binance.com:9443`；443 可以，所以 H23（永續）與兩個 Bitget bot 同期 0 行。`deploy/home/compose.home.yml` 加 `FREQTRADE__EXCHANGE__ENABLE_WS: "false"`（commit db71181），這台的所有 bot 改用 REST 拿 K 線；凍結的 config、策略、lock 不變，前向天數不重設。代價：兩個 Bitget bot 的工程檢查在筆電上不再涵蓋 websocket 通道。主機上的效果 NOT VERIFIED（寫這行時還沒 push、bot 還沒重啟）。
 
 ## 6. Holdout 使用紀錄
 

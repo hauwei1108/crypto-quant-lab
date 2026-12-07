@@ -49,7 +49,7 @@ Raw result zips stay on EC2 in `user_data/backtest_results/<run_id>/` (sha256 in
 1. Read `summary.md`. Report the verdict exactly as recorded, with the failed gates.
 2. For FAIL: fill in the `Analysis` line in `FAILED_STRATEGIES.md` (why, and whether the direction is dead or worth a V2). Use the `research-memory` skill.
 3. For PASS: add a fact to `MEMORY.md` citing the run_id. PASS ≠ deploy. Promotion to paper needs a holdout check (`--split holdout --confirm-holdout`) and a human-authored PR to `paper/`.
-4. Commit the run directory + memory updates on a branch and open a PR. Never edit numbers in `run.json` by hand.
+4. Commit the run directory + memory updates to `main` (no pull request, CLAUDE.md rule 6). Never edit numbers in `run.json` by hand.
 
 ## Red flags to call out
 

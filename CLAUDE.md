@@ -11,11 +11,14 @@ Freqtrade 加密貨幣量化**研究**專案。目標是可重複、可稽核的
    - git 裡所有 config 仍然是 `dry_run: true`、沒有金鑰。轉成真錢的開關（`FREQTRADE__DRY_RUN=false`）與金鑰**只存在 AWS SSM Parameter Store**，由人類本人建立。AI 不得建立、讀取、輸出或轉貼金鑰，不得替人類寫入這個開關。AI 可以寫監控、風控、報表與 dry-run 部署，也可以在砍掉規則觸發或人類要求時停掉實盤 bot。
 2. **不提交機密**：密碼、Token、JWT、API Key、`.env` 一律不進 git。需要時用環境變數 `FREQTRADE__...` 在 EC2 上注入。
 3. **不修改 Freqtrade 核心**：只用官方 Docker image `freqtradeorg/freqtrade:2026.9`（CI 用 `freqtrade==2026.9`）。不 fork、不 patch、不 monkeypatch（`tests/offline_markets.py` 僅限測試）。
-   - **FreqAI 例外（2026-10-21 人類同意）**：研究機（`etc/role = research`）上，使用 FreqAI 的策略可以用同版本的官方 FreqAI image `freqtradeorg/freqtrade:2026.9_freqai`（CI 用 `freqtrade[freqai]==2026.9`）。實盤機和 forward / 實盤 bot 仍只用 `2026.9`；FreqAI 策略要上模擬或實盤，另開 PR 由人類同意。
+   - **FreqAI 例外（2026-10-21 人類同意）**：研究機（`etc/role = research`）上，使用 FreqAI 的策略可以用同版本的官方 FreqAI image `freqtradeorg/freqtrade:2026.9_freqai`（CI 用 `freqtrade[freqai]==2026.9`）。實盤機和 forward / 實盤 bot 仍只用 `2026.9`；FreqAI 策略要上模擬或實盤，另由人類明確同意。
 4. **只動本專案的東西**：EC2 上只能動 `/opt/crypto-quant-lab`。不得執行影響其他容器的指令（`docker system prune`、`docker stop $(docker ps -q)`、對其他 compose project 的 `down/restart`）。AI Quant Lab 已於 2026-10-21 由人類宣告棄用，它的容器與資源只由人類自己停止、刪除，AI 不動。
    - **兩台分工（2026-10-21 人類決定）**：i-0505322df6b72ab44（t4g.medium）是**實盤機**，只跑 forward / 小額實盤 bot；研究容器（download、pipeline、holdout）在**研究機**跑（`deploy/cloudformation/cql-research-box.yaml`，x86、閒置 60 分鐘自動關機）。主機用 `/opt/crypto-quant-lab/etc/role`（`live` / `research`）標示，入口腳本會拒絕跑錯機器的動作。研究機上線、且實盤機寫上 `role=live` 之前，照舊共用一台。
 5. **不修改 Paper Trading 策略**：`paper/` 目錄（含 `PAPER_LOCK.json`）只有人類可以修改。AI 不得編輯、不得部署到 `/opt/freqtrade`。
-6. **不直接推 main**：一律開分支（`claude/<topic>`）→ PR → CI 通過 → 人類 merge。
+6. **不開 PR，留下可追蹤的 commit**（2026-12-07 人類決定，取代原本的「分支 → PR → CI 通過 → 人類 merge」）：改動直接 commit 到 `main`，commit 訊息寫清楚改了什麼、為什麼、驗證了什麼與沒驗證什麼（PASS / FAIL / NOT VERIFIED）。
+   - 動真錢、放寬 gate、改本檔的絕對規則這三類，commit 前仍要人類明確同意（2026-11-11 人類決定）。
+   - CI 的 `paper-guard`、`live-guard` 只在 PR 時執行，直接 commit 不會經過它們。動到 `live/`、`deploy/`、`.github/workflows/` 或本檔時，在 commit 訊息註明；`paper/` 仍只有人類可改（規則 5）。
+   - `research-on-ec2` workflow 仍會自己開 PR 帶回 run 紀錄，那是 workflow 的機制，不受這條影響。
 7. **FreqUI 8081 不對外**：compose 的 `ports` 只能綁 `127.0.0.1`。對外只走 Cloudflare Tunnel + Access。
 8. **誠實標示結果**：每項測試/驗證結果必須標示 **PASS / FAIL / NOT VERIFIED**。沒實際跑過的就是 NOT VERIFIED。合成資料的 smoke test 不是研究證據。未取得 AWS 授權並實際執行前，不得宣稱已部署或已完成雲端回測。
 9. **Holdout 不可隨意使用**：`holdout` 區間只在提議升級 Paper 策略時使用，需 `--confirm-holdout` 並寫入 `research/MEMORY.md` 的 Holdout 使用紀錄。
@@ -67,6 +70,8 @@ python3 scripts/research.py index
 
 `research.py` 結束碼：0 = PASS、1 = FAIL、2 = NOT VERIFIED。
 
+Windows 本機跑 `pytest` 要先設 `PYTHONUTF8=1`：Windows 的預設編碼不是 UTF-8，測試用 `read_text()` 讀含中文的檔案會失敗（Linux、CI 不受影響）。
+
 ## 環境限制（重要）
 
 - **Claude Code Cloud 沙箱與 GitHub Actions 無法連線 Binance**（api.binance.com 被擋 / 美國 IP 回 451）。
@@ -87,7 +92,7 @@ python3 scripts/research.py index
 - 先讀 `research/MEMORY.md` 與 `research/FAILED_STRATEGIES.md`，不要重複已失敗的方向。
 - 每次 run 都要有 `--hypothesis`。
 - **策略邏輯一改就是新版本**：新類別/新檔案（`EmaTrendV2`），不要修改已有研究紀錄的版本。只改註解/格式可以 bump patch 版本。
-- 不准為了讓結果 PASS 而放寬 `validation_gates.json` 或改 `splits.json`；若真的需要，先在 MEMORY.md 寫明理由並由人類在 PR 中同意。
+- 不准為了讓結果 PASS 而放寬 `validation_gates.json` 或改 `splits.json`；若真的需要，先在 MEMORY.md 寫明理由並由人類明確同意。
 - Hyperopt 只在 in-sample 跑；OOS 只用來驗證，不可回頭依 OOS 結果調參後再宣稱 OOS PASS（那等於把 OOS 變成 IS）。
 
 ## 回報格式

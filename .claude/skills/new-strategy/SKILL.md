@@ -59,4 +59,4 @@ class IdeaV1(IStrategy):
 1. Add the class name to `STRATEGIES` in `tests/conftest.py`.
 2. `pytest` and `ruff check .` pass locally → report PASS/FAIL per test file.
 3. Add the hypothesis to the queue in `research/MEMORY.md`.
-4. Open a PR. Real-data results are **NOT VERIFIED** until a `research-run` on EC2 produces a run record.
+4. Commit to `main` (no pull request, CLAUDE.md rule 6); the message says what was verified and what was not. Real-data results are **NOT VERIFIED** until a `research-run` on EC2 produces a run record.

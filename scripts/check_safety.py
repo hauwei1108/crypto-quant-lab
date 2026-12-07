@@ -186,7 +186,7 @@ def check_forward_lock(root: Path) -> List[str]:
     bots = forward_bots(root)
     registered = {b.get("lock") for b in bots.values()}
     for lock_file in sorted((root / "forward").rglob("FORWARD_LOCK.json")) if bots else []:
-        rel = str(lock_file.relative_to(root))
+        rel = lock_file.relative_to(root).as_posix()
         if rel not in registered:
             problems.append(f"{rel} is not registered in forward/BOTS.json")
     ports = [b["ui_port"] for b in bots.values() if "ui_port" in b]
@@ -225,7 +225,7 @@ def check_one_forward_bot(root: Path, name: str, bot: Dict[str, str]) -> List[st
     locked = {lock.get("strategy_file"): "sha256", lock.get("config"): "config_sha256"}
     if strategies.is_dir():
         for p in sorted(strategies.iterdir()):
-            rel = str(p.relative_to(root))
+            rel = p.relative_to(root).as_posix()
             if p.is_file() and not p.name.startswith(".") and rel not in locked:
                 problems.append(f"{rel} is not part of the locked forward-test strategy")
     for rel, key in locked.items():
@@ -274,7 +274,7 @@ def run_checks(root: Path) -> List[str]:
     root = Path(root).resolve()
     problems: List[str] = []
     for path in iter_files(root):
-        rel = str(path.relative_to(root))
+        rel = path.relative_to(root).as_posix()
         name = path.name
         if name == ".env" or (name.startswith(".env.") and name != ".env.example"):
             problems.append(f"{rel}: env files must not be committed")

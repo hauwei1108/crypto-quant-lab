@@ -11,7 +11,7 @@ Three files, three purposes:
 |---|---|---|
 | `research/RUNS.md` | `research.py` only (`index`) | one row per run; never hand-edit |
 | `research/FAILED_STRATEGIES.md` | `research.py` appends; you fill **Analysis** | every FAIL with failed gates + why |
-| `research/MEMORY.md` | you, via PR | durable knowledge: facts, hypotheses, decisions, holdout log |
+| `research/MEMORY.md` | you, via commit | durable knowledge: facts, hypotheses, decisions, holdout log |
 
 ## Rules of evidence
 
