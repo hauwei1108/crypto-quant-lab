@@ -86,7 +86,11 @@ def test_fallback_to_close_day_booking_when_a_price_is_missing():
         {(0, 10): 100.0, (3, 0): 105.0},  # day-2 midnight and the 24 h before it missing
     ):
         res = mtm.mtm_daily([t], _iso(0), _iso(5), 1000.0, _prices(key, path))
-        assert res["fallback_trades"] == 1 and res["returns"] == pytest.approx(realized)
+        assert res["fallback_trades"] == 1 and res["fallback_spanning_midnight"] == 1
+        assert res["returns"] == pytest.approx(realized)
+    same_candle = _trade("A/USDT", (0, 10), (0, 10), 0.01, 1.0)
+    res = mtm.mtm_daily([same_candle], _iso(0), _iso(5), 1000.0, _prices(key, {(0, 10): 100.0}))
+    assert res["fallback_trades"] == 1 and res["fallback_spanning_midnight"] == 0
     flat = _trade("A/USDT", (0, 10), (3, 8), 0.0, 0.0)
     assert mtm.trade_marks(flat, _prices(key, {(0, 10): 100.0})) is None
 

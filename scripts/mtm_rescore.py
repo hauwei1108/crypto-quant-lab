@@ -185,13 +185,15 @@ def mtm_daily(trades: List[Dict[str, Any]], start: Any, end: Any, balance: float
     epoch = date(1970, 1, 1)
     realized: Dict[int, float] = {}
     unreal: Dict[int, float] = {}
-    fallback = 0
+    fallback = spanning = 0
     for t in trades:
         cd = _ts(t["close_date"]) // DAY
         realized[cd] = realized.get(cd, 0.0) + float(t["profit_abs"])
         marks = trade_marks(t, prices)
         if marks is None:
             fallback += 1
+            # only these differ from a marked trade: one that never crosses 00:00 has no mark anyway
+            spanning += cd > _ts(t["open_date"]) // DAY
             continue
         for d, u in marks.items():
             unreal[d] = unreal.get(d, 0.0) + u
@@ -212,6 +214,7 @@ def mtm_daily(trades: List[Dict[str, Any]], start: Any, end: Any, balance: float
         "first_day": first,
         "returns": returns,
         "fallback_trades": fallback,
+        "fallback_spanning_midnight": spanning,
         "final_equity_matches": bool(curve) and abs(curve[-1] - total) < 0.01,
     }
 
@@ -334,6 +337,7 @@ def build_run(run: dict, prices: Prices) -> dict:
         out[s] = {
             "trades": len(trades),
             "fallback_trades": new["fallback_trades"],
+            "fallback_spanning_midnight": new["fallback_spanning_midnight"],
             "final_equity_matches": new["final_equity_matches"],
             "recorded_max_drawdown": m.get("max_drawdown_account"),
             "old": series_stats(old),
@@ -457,12 +461,12 @@ def render(rows: List[dict], combos: List[dict], skipped: List[str]) -> str:
         "",
         "| Run | 正式判定 | OOS 日 Sharpe 舊 → 盯市 | IS 日 Sharpe 舊 → 盯市 | OOS/IS 舊 → 盯市 "
         "| 日均 CI 下界 bp 舊 → 盯市 | OOS 最大回撤 紀錄 → 盯市 | OOS 有損益天數 舊 → 盯市 "
-        "| 退回平倉日記帳的筆數 | 盯市讀數 |",
+        "| 沒盯到的跨午夜交易 / 全部交易 | 盯市讀數 |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in rows:
         o, i = r["oos"], r["is"]
-        fb = sum(r[s]["fallback_trades"] for s in ("is", "oos"))
+        fb = sum(r[s]["fallback_spanning_midnight"] for s in ("is", "oos"))
         n = sum(r[s]["trades"] for s in ("is", "oos"))
         read = r["oos_mtm"]["reading"] if r["checked"] else "NOT VERIFIED"
         failed = "；".join(r["oos_mtm"]["failed"]) if r["checked"] and r["oos_mtm"]["failed"] else ""
@@ -476,7 +480,15 @@ def render(rows: List[dict], combos: List[dict], skipped: List[str]) -> str:
             f"| {o['old']['nonzero_days']} → {o['mtm']['nonzero_days']} | {fb} / {n} "
             f"| {read}{'（' + failed + '）' if failed else ''} |"
         )
-    lines += ["", "盯市日均 CI 下界對區塊長度的敏感度（bp/天，2,000 次）：", ""]
+    lines += [
+        "",
+        "「沒盯到的跨午夜交易」= 持倉跨過至少一個 00:00 UTC、"
+        "卻因為找不到進場價或某個午夜的價格而退回平倉日記帳的筆數（IS 加 OOS）。"
+        "同一根 K 線內開倉又平倉的交易沒有午夜可盯，兩種記法相同，不計入。",
+        "",
+        "盯市日均 CI 下界對區塊長度的敏感度（bp/天，2,000 次）：",
+        "",
+    ]
     lines += ["| Run | 區塊 1 天 | 5 天 | 10 天（判讀用） | 20 天 |", "|---|---|---|---|---|"]
     for r in rows:
         b = r["oos_mtm"]["ci"]["lower_by_block"]
