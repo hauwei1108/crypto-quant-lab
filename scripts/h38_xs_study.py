@@ -30,6 +30,7 @@ import statistics
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -116,7 +117,8 @@ def s3_list(prefix: str, delimiter: bool) -> List[str]:
     out: List[str] = []
     marker = ""
     while True:
-        url = f"{BV_LIST}?prefix={prefix}&marker={marker}" + ("&delimiter=/" if delimiter else "")
+        query = {"prefix": prefix, "marker": marker, **({"delimiter": "/"} if delimiter else {})}
+        url = f"{BV_LIST}?{urllib.parse.urlencode(query)}"  # symbols are not all ASCII
         raw = _get(url)
         if raw is None:
             raise RuntimeError(f"listing not found: {prefix}")
@@ -291,7 +293,7 @@ def _month_rows(sym: str, month: str) -> List[List[str]]:
     """Rows of one monthly 1d file (cached; an empty cache file means the archive has none)."""
     path = CACHE / "klines" / sym / f"{sym}-1d-{month}.csv"
     if not path.exists():
-        raw = _get(f"{BV_DATA}{PREFIX}{sym}/1d/{sym}-1d-{month}.zip")
+        raw = _get(BV_DATA + urllib.parse.quote(f"{PREFIX}{sym}/1d/{sym}-1d-{month}.zip"))
         path.parent.mkdir(parents=True, exist_ok=True)
         if raw is None:
             path.write_text("")
