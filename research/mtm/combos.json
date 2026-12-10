@@ -1,0 +1,228 @@
+[
+  {
+    "name": "H30",
+    "members": [
+      "20261020-074142_TsMomentumV3",
+      "20261020-074339_TurtleRegimeV2",
+      "20261021-135032_IdioJumpFadeV1"
+    ],
+    "old": {
+      "stages": {
+        "is": {
+          "days": 1278,
+          "nonzero_days": 801,
+          "sharpe_daily": 2.7485530838400005,
+          "max_drawdown": 0.12146361446559129,
+          "mean_daily": 0.0007297914257681543,
+          "profit_total": 1.4996767007994691
+        },
+        "oos": {
+          "days": 732,
+          "nonzero_days": 397,
+          "sharpe_daily": 2.2207896802471527,
+          "max_drawdown": 0.11614864664660973,
+          "mean_daily": 0.0006151745527933096,
+          "profit_total": 0.5529484644320539
+        },
+        "oos_stress": {
+          "days": 732,
+          "nonzero_days": 397,
+          "sharpe_daily": 2.0245061594373746,
+          "max_drawdown": 0.127691747126921,
+          "mean_daily": 0.0005593897867611973,
+          "profit_total": 0.49091828227794654
+        }
+      },
+      "ci": {
+        "ci95": [
+          4.2038478906068224e-05,
+          0.001355116221415185
+        ],
+        "lower": 4.2038478906068224e-05,
+        "lower_by_block": {
+          "1": 0.00026590748117684247,
+          "5": 8.735929717145192e-05,
+          "20": -5.223738701317662e-05
+        }
+      },
+      "oos_to_is_sharpe": 0.807985006112558,
+      "oos_daily_correlation": {
+        "TsMomentumV3~TurtleRegimeV2": 0.0011173500883614573,
+        "TsMomentumV3~IdioJumpFadeV1": -0.03872156130336964,
+        "TurtleRegimeV2~IdioJumpFadeV1": 0.023322805960441072
+      },
+      "oos_monthly_correlation": {
+        "TsMomentumV3~TurtleRegimeV2": 0.7927173285255422,
+        "TsMomentumV3~IdioJumpFadeV1": -0.23096738763875585,
+        "TurtleRegimeV2~IdioJumpFadeV1": -0.056744996831003154
+      },
+      "reading": "PASS",
+      "failed": []
+    },
+    "mtm": {
+      "stages": {
+        "is": {
+          "days": 1278,
+          "nonzero_days": 1236,
+          "sharpe_daily": 1.356560155793523,
+          "max_drawdown": 0.1708606763844146,
+          "mean_daily": 0.0008051805274909879,
+          "profit_total": 1.5759145318371974
+        },
+        "oos": {
+          "days": 732,
+          "nonzero_days": 720,
+          "sharpe_daily": 1.1191962624832927,
+          "max_drawdown": 0.21290824695697697,
+          "mean_daily": 0.0006881544622185491,
+          "profit_total": 0.5732685055499052
+        },
+        "oos_stress": {
+          "days": 732,
+          "nonzero_days": 720,
+          "sharpe_daily": 1.029915580352407,
+          "max_drawdown": 0.2224634229222504,
+          "mean_daily": 0.0006329716052262203,
+          "profit_total": 0.5110599051653566
+        }
+      },
+      "ci": {
+        "ci95": [
+          -0.0003689903204627531,
+          0.0019565843981213826
+        ],
+        "lower": -0.0003689903204627531,
+        "lower_by_block": {
+          "1": -0.0001436835821659033,
+          "5": -0.00028452548457879066,
+          "20": -0.0003570582435216506
+        }
+      },
+      "oos_to_is_sharpe": 0.8250251621378458,
+      "oos_daily_correlation": {
+        "TsMomentumV3~TurtleRegimeV2": 0.939642283762129,
+        "TsMomentumV3~IdioJumpFadeV1": -0.18071615519142256,
+        "TurtleRegimeV2~IdioJumpFadeV1": -0.18020209137185061
+      },
+      "oos_monthly_correlation": {
+        "TsMomentumV3~TurtleRegimeV2": 0.9891324569114605,
+        "TsMomentumV3~IdioJumpFadeV1": 0.8174797882466219,
+        "TurtleRegimeV2~IdioJumpFadeV1": 0.8133300136216457
+      },
+      "reading": "FAIL",
+      "failed": [
+        "oos_bootstrap_daily_mean_ci_lower"
+      ]
+    }
+  },
+  {
+    "name": "H30-spot",
+    "members": [
+      "20261020-074142_TsMomentumV3",
+      "20261020-074339_TurtleRegimeV2"
+    ],
+    "old": {
+      "stages": {
+        "is": {
+          "days": 1278,
+          "nonzero_days": 451,
+          "sharpe_daily": 2.9510854106708844,
+          "max_drawdown": 0.20877505755940273,
+          "mean_daily": 0.0011195744811800467,
+          "profit_total": 3.044354167949985
+        },
+        "oos": {
+          "days": 732,
+          "nonzero_days": 260,
+          "sharpe_daily": 2.057467656773789,
+          "max_drawdown": 0.16221700133774886,
+          "mean_daily": 0.0008347417686682315,
+          "profit_total": 0.8031906753698947
+        },
+        "oos_stress": {
+          "days": 732,
+          "nonzero_days": 260,
+          "sharpe_daily": 1.991328734447397,
+          "max_drawdown": 0.16731525754247745,
+          "mean_daily": 0.0008060874011822964,
+          "profit_total": 0.7659500513870736
+        }
+      },
+      "ci": {
+        "ci95": [
+          -2.8620485435703025e-05,
+          0.0019387675143874652
+        ],
+        "lower": -2.8620485435703025e-05,
+        "lower_by_block": {
+          "1": 0.0003235936755282169,
+          "5": 7.696100950947796e-05,
+          "20": -0.00015312726204764026
+        }
+      },
+      "oos_to_is_sharpe": 0.6971901420860791,
+      "oos_daily_correlation": {
+        "TsMomentumV3~TurtleRegimeV2": 0.0011173500883614573
+      },
+      "oos_monthly_correlation": {
+        "TsMomentumV3~TurtleRegimeV2": 0.7927173285255422
+      },
+      "reading": "FAIL",
+      "failed": [
+        "oos_bootstrap_daily_mean_ci_lower"
+      ]
+    },
+    "mtm": {
+      "stages": {
+        "is": {
+          "days": 1278,
+          "nonzero_days": 1210,
+          "sharpe_daily": 1.3497963023088113,
+          "max_drawdown": 0.2861938309964638,
+          "mean_daily": 0.0012329836875894324,
+          "profit_total": 2.97349926108659
+        },
+        "oos": {
+          "days": 732,
+          "nonzero_days": 719,
+          "sharpe_daily": 1.0092385734480749,
+          "max_drawdown": 0.33589413238177956,
+          "mean_daily": 0.0009438595047078925,
+          "profit_total": 0.7752460358403741
+        },
+        "oos_stress": {
+          "days": 732,
+          "nonzero_days": 719,
+          "sharpe_daily": 0.9775758544996945,
+          "max_drawdown": 0.3399930912823669,
+          "mean_daily": 0.0009161182835609581,
+          "profit_total": 0.7387366490910046
+        }
+      },
+      "ci": {
+        "ci95": [
+          -0.0006071778523353036,
+          0.002823862538748047
+        ],
+        "lower": -0.0006071778523353036,
+        "lower_by_block": {
+          "1": -0.0003215214537419374,
+          "5": -0.000513133104256895,
+          "20": -0.0006021962316073653
+        }
+      },
+      "oos_to_is_sharpe": 0.7476969463627836,
+      "oos_daily_correlation": {
+        "TsMomentumV3~TurtleRegimeV2": 0.939642283762129
+      },
+      "oos_monthly_correlation": {
+        "TsMomentumV3~TurtleRegimeV2": 0.9891324569114605
+      },
+      "reading": "FAIL",
+      "failed": [
+        "oos_max_drawdown_account",
+        "oos_bootstrap_daily_mean_ci_lower"
+      ]
+    }
+  }
+]

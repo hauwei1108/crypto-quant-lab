@@ -1,0 +1,117 @@
+{
+  "run_id": "20261021-234731_FreqaiReturnV1",
+  "strategy": "FreqaiReturnV1",
+  "official_verdict": "FAIL",
+  "is": {
+    "trades": 25273,
+    "fallback_trades": 221,
+    "fallback_spanning_midnight": 5,
+    "final_equity_matches": true,
+    "recorded_max_drawdown": 0.9242857639101992,
+    "old": {
+      "days": 1237,
+      "nonzero_days": 1226,
+      "sharpe_daily": -0.5253935456394809,
+      "max_drawdown": 0.9229446925123401,
+      "mean_daily": -0.000909777297135826
+    },
+    "mtm": {
+      "days": 1237,
+      "nonzero_days": 1226,
+      "sharpe_daily": -0.523038487943813,
+      "max_drawdown": 0.9231931996098562,
+      "mean_daily": -0.0009047468284629479
+    }
+  },
+  "oos": {
+    "trades": 13099,
+    "fallback_trades": 75,
+    "fallback_spanning_midnight": 0,
+    "final_equity_matches": true,
+    "recorded_max_drawdown": 0.5917944016702531,
+    "old": {
+      "days": 732,
+      "nonzero_days": 727,
+      "sharpe_daily": -0.6557644171489418,
+      "max_drawdown": 0.5773111068513468,
+      "mean_daily": -0.0006806959390328732
+    },
+    "mtm": {
+      "days": 732,
+      "nonzero_days": 730,
+      "sharpe_daily": -0.6984134281457831,
+      "max_drawdown": 0.5692354625794549,
+      "mean_daily": -0.0006976096537421586
+    }
+  },
+  "oos_stress": {
+    "trades": 13099,
+    "fallback_trades": 76,
+    "fallback_spanning_midnight": 1,
+    "final_equity_matches": true,
+    "recorded_max_drawdown": 0.8264226850996109,
+    "old": {
+      "days": 732,
+      "nonzero_days": 727,
+      "sharpe_daily": -2.06152605445222,
+      "max_drawdown": 0.8257391957282183,
+      "mean_daily": -0.0021478183873595916
+    },
+    "mtm": {
+      "days": 732,
+      "nonzero_days": 730,
+      "sharpe_daily": -2.1702760781998016,
+      "max_drawdown": 0.8263525693731762,
+      "mean_daily": -0.0021665691479967556
+    }
+  },
+  "checked": true,
+  "oos_old": {
+    "ci": {
+      "ci95": [
+        -0.0019069719179163475,
+        0.0004925080176153193
+      ],
+      "lower": -0.0019069719179163475,
+      "lower_by_block": {
+        "1": -0.0020265819521608215,
+        "5": -0.0019600246805034104,
+        "20": -0.0018440400878640894
+      }
+    },
+    "oos_to_is_sharpe": null,
+    "reading": "FAIL",
+    "failed": [
+      "oos_profit_total",
+      "oos_profit_factor",
+      "oos_stress_fee_profit_total",
+      "oos_max_drawdown_account",
+      "oos_bootstrap_daily_mean_ci_lower",
+      "oos_to_is_daily_sharpe_ratio"
+    ]
+  },
+  "oos_mtm": {
+    "ci": {
+      "ci95": [
+        -0.0019277468936769097,
+        0.0005047818834065843
+      ],
+      "lower": -0.0019277468936769097,
+      "lower_by_block": {
+        "1": -0.001990222736727604,
+        "5": -0.0019848635843065818,
+        "20": -0.0019023838295101543
+      }
+    },
+    "oos_to_is_sharpe": null,
+    "reading": "FAIL",
+    "failed": [
+      "oos_profit_total",
+      "oos_profit_factor",
+      "oos_stress_fee_profit_total",
+      "oos_max_drawdown_account",
+      "oos_bootstrap_daily_mean_ci_lower",
+      "oos_to_is_daily_sharpe_ratio"
+    ]
+  }
+}

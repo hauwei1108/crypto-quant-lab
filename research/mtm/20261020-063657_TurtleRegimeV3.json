@@ -1,0 +1,108 @@
+{
+  "run_id": "20261020-063657_TurtleRegimeV3",
+  "strategy": "TurtleRegimeV3",
+  "official_verdict": "FAIL",
+  "is": {
+    "trades": 103,
+    "fallback_trades": 0,
+    "fallback_spanning_midnight": 0,
+    "final_equity_matches": true,
+    "recorded_max_drawdown": 0.14614604518374585,
+    "old": {
+      "days": 1278,
+      "nonzero_days": 62,
+      "sharpe_daily": 1.7273284376102223,
+      "max_drawdown": 0.1461460451837463,
+      "mean_daily": 0.0015221118500408943
+    },
+    "mtm": {
+      "days": 1278,
+      "nonzero_days": 771,
+      "sharpe_daily": 1.568622889061153,
+      "max_drawdown": 0.2349909703497597,
+      "mean_daily": 0.001582491455056433
+    }
+  },
+  "oos": {
+    "trades": 67,
+    "fallback_trades": 0,
+    "fallback_spanning_midnight": 0,
+    "final_equity_matches": true,
+    "recorded_max_drawdown": 0.2137597803546091,
+    "old": {
+      "days": 731,
+      "nonzero_days": 46,
+      "sharpe_daily": 1.1185471802094582,
+      "max_drawdown": 0.21375978035460907,
+      "mean_daily": 0.001210956543115427
+    },
+    "mtm": {
+      "days": 731,
+      "nonzero_days": 466,
+      "sharpe_daily": 1.336142256225503,
+      "max_drawdown": 0.34085430476015244,
+      "mean_daily": 0.001177155205643708
+    }
+  },
+  "oos_stress": {
+    "trades": 67,
+    "fallback_trades": 0,
+    "fallback_spanning_midnight": 0,
+    "final_equity_matches": true,
+    "recorded_max_drawdown": 0.219559358081421,
+    "old": {
+      "days": 731,
+      "nonzero_days": 46,
+      "sharpe_daily": 1.0961463520496215,
+      "max_drawdown": 0.21955935808142102,
+      "mean_daily": 0.0011853489089329243
+    },
+    "mtm": {
+      "days": 731,
+      "nonzero_days": 466,
+      "sharpe_daily": 1.3050491028519313,
+      "max_drawdown": 0.34668562753288745,
+      "mean_daily": 0.0011526056811776988
+    }
+  },
+  "checked": true,
+  "oos_old": {
+    "ci": {
+      "ci95": [
+        -0.00010178060846290638,
+        0.0029462788311911308
+      ],
+      "lower": -0.00010178060846290638,
+      "lower_by_block": {
+        "1": -2.112642234282623e-05,
+        "5": -9.495170754953457e-05,
+        "20": -0.00020021252442730596
+      }
+    },
+    "oos_to_is_sharpe": 0.647559060485903,
+    "reading": "FAIL",
+    "failed": [
+      "oos_bootstrap_daily_mean_ci_lower"
+    ]
+  },
+  "oos_mtm": {
+    "ci": {
+      "ci95": [
+        -0.0002957312491819408,
+        0.002924000375434908
+      ],
+      "lower": -0.0002957312491819408,
+      "lower_by_block": {
+        "1": -4.068151535462621e-05,
+        "5": -0.00024043168817726687,
+        "20": -0.00029576664496807416
+      }
+    },
+    "oos_to_is_sharpe": 0.851793165548672,
+    "reading": "FAIL",
+    "failed": [
+      "oos_max_drawdown_account",
+      "oos_bootstrap_daily_mean_ci_lower"
+    ]
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "run_id": "20261021-124752_BtcLeadLagV1",
+  "strategy": "BtcLeadLagV1",
+  "official_verdict": "FAIL",
+  "is": {
+    "trades": 3392,
+    "fallback_trades": 62,
+    "fallback_spanning_midnight": 0,
+    "final_equity_matches": true,
+    "recorded_max_drawdown": 0.13487988621172664,
+    "old": {
+      "days": 1277,
+      "nonzero_days": 347,
+      "sharpe_daily": 0.36059990441669226,
+      "max_drawdown": 0.1323581198879803,
+      "mean_daily": 9.901932816250656e-05
+    },
+    "mtm": {
+      "days": 1277,
+      "nonzero_days": 376,
+      "sharpe_daily": 0.35285707624468426,
+      "max_drawdown": 0.1314973369789426,
+      "mean_daily": 9.988642633708266e-05
+    }
+  },
+  "oos": {
+    "trades": 762,
+    "fallback_trades": 6,
+    "fallback_spanning_midnight": 0,
+    "final_equity_matches": true,
+    "recorded_max_drawdown": 0.04151264271361717,
+    "old": {
+      "days": 731,
+      "nonzero_days": 129,
+      "sharpe_daily": 0.2996745439002346,
+      "max_drawdown": 0.04139001201999981,
+      "mean_daily": 2.9501958795192893e-05
+    },
+    "mtm": {
+      "days": 731,
+      "nonzero_days": 148,
+      "sharpe_daily": 0.29017726169104235,
+      "max_drawdown": 0.041533193648500166,
+      "mean_daily": 2.9637232047629376e-05
+    }
+  },
+  "oos_stress": {
+    "trades": 762,
+    "fallback_trades": 6,
+    "fallback_spanning_midnight": 0,
+    "final_equity_matches": true,
+    "recorded_max_drawdown": 0.0797321858104256,
+    "old": {
+      "days": 731,
+      "nonzero_days": 129,
+      "sharpe_daily": -0.5669253608999193,
+      "max_drawdown": 0.07955781996000033,
+      "mean_daily": -5.626594663312833e-05
+    },
+    "mtm": {
+      "days": 731,
+      "nonzero_days": 148,
+      "sharpe_daily": -0.5466932833401486,
+      "max_drawdown": 0.07955781995999955,
+      "mean_daily": -5.613883155643824e-05
+    }
+  },
+  "checked": true,
+  "oos_old": {
+    "ci": {
+      "ci95": [
+        -0.00010420540276164334,
+        0.00017428655074538948
+      ],
+      "lower": -0.00010420540276164334,
+      "lower_by_block": {
+        "1": -0.00011297109654229494,
+        "5": -9.568349049712046e-05,
+        "20": -0.00010927664309066365
+      }
+    },
+    "oos_to_is_sharpe": 0.8310444352030244,
+    "reading": "FAIL",
+    "failed": [
+      "oos_stress_fee_profit_total",
+      "oos_bootstrap_daily_mean_ci_lower"
+    ]
+  },
+  "oos_mtm": {
+    "ci": {
+      "ci95": [
+        -0.00010463432687629547,
+        0.00017478340402383375
+      ],
+      "lower": -0.00010463432687629547,
+      "lower_by_block": {
+        "1": -0.00011194037513554012,
+        "5": -9.353879196328354e-05,
+        "20": -0.00010986228130877238
+      }
+    },
+    "oos_to_is_sharpe": 0.8223648644921113,
+    "reading": "FAIL",
+    "failed": [
+      "oos_stress_fee_profit_total",
+      "oos_bootstrap_daily_mean_ci_lower"
+    ]
+  }
+}
