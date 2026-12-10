@@ -1,0 +1,242 @@
+{
+  "hypothesis": "H38",
+  "stage": 1,
+  "verdict": "FAIL",
+  "proposal": "research/proposals/2026-12-10-h38-broad-universe.md",
+  "generated_utc": "2026-12-10T02:07:34Z",
+  "in_sample": "20200101-20230701",
+  "data": {
+    "symbols_with_in_sample_files": 379,
+    "last_day_loaded": "2023-06-30",
+    "weeks_scheduled": 181,
+    "weeks_skipped_small_universe": 0,
+    "universe_size_min": 74,
+    "universe_size_max": 100,
+    "forced_exits_in_universe": 15,
+    "benchmark_mean_weekly_gross": 0.01575898613909861
+  },
+  "params": {
+    "top_n": 100,
+    "listed_days": 60,
+    "vol_days": 30,
+    "quantiles": 5,
+    "fee": 0.002,
+    "fee_harsh": 0.004,
+    "min_weeks": 100,
+    "half_split": "2021-10-01",
+    "bootstrap": [
+      10000,
+      42,
+      4.0
+    ],
+    "lower_quantile": 0.01
+  },
+  "cells": [
+    {
+      "cell": "MOM28",
+      "weeks": 181,
+      "mean_held": 19.58011049723757,
+      "mean_turnover": 0.8300345987810521,
+      "mean_gross": 0.01947108308541937,
+      "mean_net": 0.017811013887857267,
+      "mean_excess": 0.002052027748758656,
+      "mean_excess_harsh": 0.00039195855119655154,
+      "share_weeks_positive": 0.44751381215469616,
+      "mean_excess_first_half": 0.00810420837596489,
+      "mean_excess_second_half": -0.004067399329860981,
+      "mean_excess_by_year": {
+        "2020": 0.014120737257588592,
+        "2021": 0.00147757221139973,
+        "2022": -0.008261606997119138,
+        "2023": -0.00040366024047523854
+      },
+      "ci99_lower": -0.007619541354659845,
+      "held_forced_exits": 5
+    },
+    {
+      "cell": "MOM7",
+      "weeks": 181,
+      "mean_held": 19.58011049723757,
+      "mean_turnover": 1.5441623169802008,
+      "mean_gross": 0.020839811063484447,
+      "mean_net": 0.01775148642952404,
+      "mean_excess": 0.001992500290425433,
+      "mean_excess_harsh": -0.0010958243435349685,
+      "share_weeks_positive": 0.4143646408839779,
+      "mean_excess_first_half": 0.009734478737505972,
+      "mean_excess_second_half": -0.0058355001394004465,
+      "mean_excess_by_year": {
+        "2020": 0.008954690183640564,
+        "2021": 0.007865886055241848,
+        "2022": -0.005474827267370155,
+        "2023": -0.009173455758065363
+      },
+      "ci99_lower": -0.008311123569767664,
+      "held_forced_exits": 5
+    },
+    {
+      "cell": "REV7",
+      "weeks": 181,
+      "mean_held": 19.58011049723757,
+      "mean_turnover": 1.657635591011921,
+      "mean_gross": 0.010796816276903123,
+      "mean_net": 0.007481545094879281,
+      "mean_excess": -0.00827744104421933,
+      "mean_excess_harsh": -0.01159271222624317,
+      "share_weeks_positive": 0.36464088397790057,
+      "mean_excess_first_half": -0.013464483461220035,
+      "mean_excess_second_half": -0.003032764822585281,
+      "mean_excess_by_year": {
+        "2020": -0.012494609873835662,
+        "2021": -0.013887139492436553,
+        "2022": -0.005966899924617293,
+        "2023": 0.007356517364902231
+      },
+      "ci99_lower": -0.01583237109857978,
+      "held_forced_exits": 7
+    },
+    {
+      "cell": "LOWVOL30",
+      "weeks": 181,
+      "mean_held": 19.58011049723757,
+      "mean_turnover": 0.4835624637356046,
+      "mean_gross": 0.016387370595769387,
+      "mean_net": 0.015420245668298178,
+      "mean_excess": -0.0003387404708004323,
+      "mean_excess_harsh": -0.0013058653982716405,
+      "share_weeks_positive": 0.574585635359116,
+      "mean_excess_first_half": -0.0007672242247394169,
+      "mean_excess_second_half": 9.450421373787437e-05,
+      "mean_excess_by_year": {
+        "2020": -0.0028675445248585027,
+        "2021": -0.0015446975910331814,
+        "2022": 0.00571715900852622,
+        "2023": -0.0051667081452749656
+      },
+      "ci99_lower": -0.009700950036969537,
+      "held_forced_exits": 1
+    }
+  ],
+  "selected": null,
+  "report_only": {
+    "quintiles": {
+      "mom28": {
+        "lowest_to_highest": [
+          0.009817006675496658,
+          0.012927719989270507,
+          0.01644009958134764,
+          0.020103103384566307,
+          0.019260004280686128
+        ],
+        "highest_minus_lowest": 0.00944299760518947
+      },
+      "mom7": {
+        "lowest_to_highest": [
+          0.010796816276903123,
+          0.015571341787751212,
+          0.014071816516152691,
+          0.018027432850822894,
+          0.019557712293448035
+        ],
+        "highest_minus_lowest": 0.008760896016544912
+      },
+      "vol30": {
+        "lowest_to_highest": [
+          0.016387370595769387,
+          0.01871964769606522,
+          0.013793440355814476,
+          0.015313744668591247,
+          0.014900545207159535
+        ],
+        "highest_minus_lowest": -0.0014868253886098515
+      }
+    },
+    "top50_cells": [
+      {
+        "cell": "MOM28",
+        "weeks": 181,
+        "mean_held": 10.0,
+        "mean_turnover": 0.8379833311913811,
+        "mean_gross": 0.013877920828848004,
+        "mean_net": 0.01220195416646524,
+        "mean_excess": -0.00043707288499057674,
+        "mean_excess_harsh": -0.0021130395473733395,
+        "share_weeks_positive": 0.4696132596685083,
+        "mean_excess_first_half": 0.002175702185931958,
+        "mean_excess_second_half": -0.0030788787900344733,
+        "mean_excess_by_year": {
+          "2020": 0.008858396540501827,
+          "2021": 0.0016901068025333072,
+          "2022": -0.01139632139831945,
+          "2023": -0.0014009461323403994
+        },
+        "ci99_lower": -0.012470564149145116,
+        "held_forced_exits": 1
+      },
+      {
+        "cell": "MOM7",
+        "weeks": 181,
+        "mean_held": 10.0,
+        "mean_turnover": 1.5509175952529328,
+        "mean_gross": 0.020010725554105168,
+        "mean_net": 0.016908890363599303,
+        "mean_excess": 0.004269863312143483,
+        "mean_excess_harsh": 0.0011680281216376173,
+        "share_weeks_positive": 0.4585635359116022,
+        "mean_excess_first_half": 0.014530523082073754,
+        "mean_excess_second_half": -0.0061048037885637904,
+        "mean_excess_by_year": {
+          "2020": 0.014045648671435087,
+          "2021": 0.008923070085749215,
+          "2022": -0.0031052132774147673,
+          "2023": -0.010402281018001811
+        },
+        "ci99_lower": -0.006972503224584012,
+        "held_forced_exits": 1
+      },
+      {
+        "cell": "REV7",
+        "weeks": 181,
+        "mean_held": 10.0,
+        "mean_turnover": 1.6327845884187042,
+        "mean_gross": 0.005076510932449891,
+        "mean_net": 0.001810941755612482,
+        "mean_excess": -0.010828085295843335,
+        "mean_excess_harsh": -0.014093654472680748,
+        "share_weeks_positive": 0.4088397790055249,
+        "mean_excess_first_half": -0.016376548226185707,
+        "mean_excess_second_half": -0.00521797277738605,
+        "mean_excess_by_year": {
+          "2020": -0.015787831950080964,
+          "2021": -0.016082044564948834,
+          "2022": -0.002678696031477779,
+          "2023": -0.006534306645169987
+        },
+        "ci99_lower": -0.018942711180649024,
+        "held_forced_exits": 5
+      },
+      {
+        "cell": "LOWVOL30",
+        "weeks": 181,
+        "mean_held": 10.0,
+        "mean_turnover": 0.44619643041161383,
+        "mean_gross": 0.014631475133593856,
+        "mean_net": 0.013739082272770629,
+        "mean_excess": 0.0011000552213148087,
+        "mean_excess_harsh": 0.00020766236049158104,
+        "share_weeks_positive": 0.5193370165745856,
+        "mean_excess_first_half": -0.0005618049993010945,
+        "mean_excess_second_half": 0.002780380555493111,
+        "mean_excess_by_year": {
+          "2020": -0.0035464875768559476,
+          "2021": -0.0007709523275427754,
+          "2022": 0.010998437521330081,
+          "2023": -0.005932075240898012
+        },
+        "ci99_lower": -0.0072393752409359744,
+        "held_forced_exits": 1
+      }
+    ],
+    "top50_weeks_skipped": 0
+  }
+}
