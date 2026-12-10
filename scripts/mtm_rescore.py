@@ -29,7 +29,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from array import array
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -318,7 +318,8 @@ def needed_months(runs: List[dict], last_month: str) -> Dict[Key, List[str]]:
     return {k: [m for m in month_range(a, b) if m <= last_month] for k, (a, b) in span.items()}
 
 
-def score_run(run: dict, prices: Prices, gates: dict) -> dict:
+def build_run(run: dict, prices: Prices) -> dict:
+    """Both daily series and their plain statistics for every stage (no bootstrap yet)."""
     out: Dict[str, Any] = {
         "run_id": run["run_id"],
         "strategy": run["strategy"],
@@ -339,8 +340,14 @@ def score_run(run: dict, prices: Prices, gates: dict) -> dict:
             "mtm": series_stats(new["returns"]),
         }
     out["checked"] = all(out[s]["final_equity_matches"] for s in STAGES)
+    out["_series"] = series
+    return out
+
+
+def finish_run(out: dict, run: dict, gates: dict, cis: Dict[str, dict]) -> dict:
+    """Add the bootstrap results (cis: {"old": ci_block(...), "mtm": ci_block(...)}) and the readings."""
     for kind in ("old", "mtm"):
-        ci = ci_block(series["oos"][kind], gates)
+        ci = cis[kind]
         ratio = _ratio(out["oos"][kind]["sharpe_daily"], out["is"][kind]["sharpe_daily"])
         dd = out["oos"]["recorded_max_drawdown"] if kind == "old" else out["oos"]["mtm"]["max_drawdown"]
         out[f"oos_{kind}"] = {
@@ -355,8 +362,13 @@ def score_run(run: dict, prices: Prices, gates: dict) -> dict:
                 ratio,
             ),
         }
-    out["_series"] = series
     return out
+
+
+def score_run(run: dict, prices: Prices, gates: dict) -> dict:
+    out = build_run(run, prices)
+    cis = {kind: ci_block(out["_series"]["oos"][kind], gates) for kind in ("old", "mtm")}
+    return finish_run(out, run, gates, cis)
 
 
 def score_combo(name: str, members: List[dict], gates: dict) -> dict:
@@ -535,11 +547,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"NOT VERIFIED: price download failed: {e}")
         return 2
 
-    scored = {}
+    scored = {run["run_id"]: build_run(run, prices) for run in runs}
+    # the bootstrap is the slow part (pure Python): one process per series, same seeds as in-line
+    jobs = [(rid, kind) for rid in scored for kind in ("old", "mtm")]
+    with ProcessPoolExecutor() as pool:
+        series = [scored[rid]["_series"]["oos"][kind] for rid, kind in jobs]
+        results = list(pool.map(ci_block, series, [gates] * len(jobs)))
+    cis: Dict[str, Dict[str, dict]] = {}
+    for (rid, kind), ci in zip(jobs, results):
+        cis.setdefault(rid, {})[kind] = ci
     for run in runs:
-        res = score_run(run, prices, gates)
+        res = finish_run(scored[run["run_id"]], run, gates, cis[run["run_id"]])
         res["_run"] = run
-        scored[run["run_id"]] = res
         state = res["oos_mtm"]["reading"] if res["checked"] else "NOT VERIFIED"
         print(f"{run['run_id']}: {state}", file=sys.stderr)
     combos = [

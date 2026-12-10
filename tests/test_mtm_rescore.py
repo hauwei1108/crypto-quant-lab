@@ -157,3 +157,26 @@ def test_load_run_derives_missing_balance_and_uses_the_tuned_in_sample_stage(tmp
     assert [len(run["stages"][s]["trades"]) for s in mtm.STAGES] == [0, 1, 0]
     (tmp_path / "trades.csv").unlink()
     assert mtm.load_run(tmp_path) is None
+
+
+def test_score_run_in_one_step_equals_build_then_finish():
+    key = ("spot", "AUSDT")
+    prices = _prices(key, {(d, h): 100.0 + 3 * (d % 5) + h / 24 for d in range(50) for h in range(24)})
+    trades = [_trade("A/USDT", (d, 4), (d + 3, 8), 0.02, 2.0) for d in range(0, 40, 4)]
+    stage = {
+        "backtest_start": _iso(0), "backtest_end": _iso(45), "starting_balance": 1000.0,
+        "total_trades": 10, "profit_total": 0.02, "profit_factor": 2.0, "max_drawdown_account": 0.01,
+    }  # fmt: skip
+    run = {
+        "run_id": "r", "strategy": "S", "verdict": "FAIL",
+        "stages": {s: {"metrics": stage, "trades": trades} for s in mtm.STAGES},
+    }  # fmt: skip
+    gates = {**GATES, "bootstrap_samples": 200, "bootstrap_seed": 42, "bootstrap_mean_block_days": 10}
+    one = mtm.score_run(run, prices, gates)
+    built = mtm.build_run(run, prices)
+    cis = {k: mtm.ci_block(built["_series"]["oos"][k], gates) for k in ("old", "mtm")}
+    two = mtm.finish_run(built, run, gates, cis)
+    assert mtm._strip(one) == mtm._strip(two)
+    assert one["checked"] and one["oos"]["fallback_trades"] == 0
+    assert one["oos"]["mtm"]["nonzero_days"] > one["oos"]["old"]["nonzero_days"]
+    assert one["oos_mtm"]["failed"][0] == "oos_min_trades"
