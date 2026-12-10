@@ -133,3 +133,27 @@ def test_max_drawdown_and_monthly():
     assert mtm.max_drawdown([0.1, -0.5, 0.2]) == pytest.approx(0.5)
     first = datetime(2020, 1, 30).date()
     assert mtm.monthly(first, [0.1, 0.1, 0.2]) == pytest.approx({"2020-01": 0.21, "2020-02": 0.2})
+
+
+def test_load_run_derives_missing_balance_and_uses_the_tuned_in_sample_stage(tmp_path):
+    import json
+
+    stage = {"backtest_start": "2020-01-01 00:00:00", "backtest_end": "2020-02-01 00:00:00"}
+    rec = {
+        "run_id": "r1", "verdict": "FAIL", "strategy": {"name": "S"},
+        "stages": {
+            "is_default": {**stage, "profit_total": 0.5, "profit_total_abs": 500.0},
+            "is_optimized": {**stage, "profit_total": 0.2, "profit_total_abs": 200.0},
+            "oos": {**stage, "profit_total": -0.1, "profit_total_abs": -100.0},
+            "oos_stress": {**stage, "profit_total": 0.3, "profit_total_abs": 300.0, "starting_balance": 1000},
+        },
+    }  # fmt: skip
+    (tmp_path / "run.json").write_text(json.dumps(rec), encoding="utf-8")
+    head = "stage,pair,open_date,close_date,profit_ratio,profit_abs,is_short,funding_fees\n"
+    row = "A/USDT,2020-01-02 00:00:00+00:00,2020-01-03 00:00:00+00:00,0.1,1.0,False,0.0\n"
+    (tmp_path / "trades.csv").write_text(head + "is_default," + row + "oos," + row)
+    run = mtm.load_run(tmp_path)
+    assert [run["stages"][s]["metrics"]["starting_balance"] for s in mtm.STAGES] == [1000.0, 1000.0, 1000]
+    assert [len(run["stages"][s]["trades"]) for s in mtm.STAGES] == [0, 1, 0]
+    (tmp_path / "trades.csv").unlink()
+    assert mtm.load_run(tmp_path) is None

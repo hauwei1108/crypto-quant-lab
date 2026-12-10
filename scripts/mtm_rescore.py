@@ -287,12 +287,21 @@ def load_run(run_dir: Path) -> Optional[dict]:
     if not rec_path.exists() or not trades_path.exists():
         return None
     rec = json.loads(rec_path.read_text(encoding="utf-8"))
+    recorded = rec.get("stages") or {}
+    # hyperopt runs record the tuned in-sample backtest as "is_optimized" (as research.py rescore_run)
+    is_name = "is_optimized" if "is_optimized" in recorded else "is"
+    sources = {"is": is_name, "oos": "oos", "oos_stress": "oos_stress"}
     stages = {}
-    for s in STAGES:
-        m = (rec.get("stages") or {}).get(s)
-        if not m or not m.get("backtest_start"):
+    for s, src in sources.items():
+        m = dict(recorded.get(src) or {})
+        if not m.get("backtest_start"):
             return None
-        stages[s] = {"metrics": m, "trades": read_trades_csv(trades_path, s)}
+        if m.get("starting_balance") is None:
+            # runs before 2026-10-20 did not record it; it follows from the two recorded profit figures
+            if not m.get("profit_total") or m.get("profit_total_abs") is None:
+                return None
+            m["starting_balance"] = round(m["profit_total_abs"] / m["profit_total"], 2)
+        stages[s] = {"metrics": m, "trades": read_trades_csv(trades_path, src)}
     name = rec["strategy"]["name"]
     return {"run_id": rec["run_id"], "strategy": name, "verdict": rec["verdict"], "stages": stages}
 
